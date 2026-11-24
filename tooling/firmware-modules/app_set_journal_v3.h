@@ -16,7 +16,7 @@ constexpr uint32_t AP01_SET_RECORD_BYTES_V3=320;
 bool ap01EncodeSetRecordV3(const Ap01SetRecordV3 &,uint8_t out[AP01_SET_RECORD_BYTES_V3]);
 bool ap01DecodeSetRecordV3(const uint8_t in[AP01_SET_RECORD_BYTES_V3],Ap01SetRecordV3 &);
 bool ap01SetTransitionV3(const Ap01SetRecordV3 &,const Ap01SetRecordV3 &);
-enum class Ap01SetJournalResultV3 {Ok,Empty,Invalid,Corrupt,Io,Unknown,Legacy,Unsupported};
+enum class Ap01SetJournalResultV3 {Ok,Empty,Invalid,Corrupt,Io,Unknown};
 // One platform transaction worker. No App invocation, package publication or
 // reboot here. VFS write must sync before returning; close errors are observed.
 class Ap01SetJournalV3 {

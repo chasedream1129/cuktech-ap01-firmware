@@ -19,7 +19,7 @@ def integer(value, maximum):
 
 
 def package_info(blob):
-    if len(blob) < 256 or blob[:4] not in (b'APX\0', b'APX2'):
+    if len(blob) < 256 or blob[:4] != b'APX\0':
         raise ValueError('Not APX')
     u = lambda at: struct.unpack_from('<I', blob, at)[0]
     if u(24) != 3 or u(44) > len(blob)-256 or 256+u(44)+u(112)*8 != len(blob):

@@ -119,18 +119,17 @@ static void recovery(){
 }
 static void corrupt(){
     auto a=initial();
-    for(int kind=0;kind<9;++kind){Disk d;install(d,0,a);auto b=a;
+    for(int kind=0;kind<8;++kind){Disk d;install(d,0,a);auto b=a;
         if(kind==0)b.requestDigest[0]++;if(kind==1)b.sequence=3;
         if(kind==2){b.sequence=2;b.phase=P::TrialStarted;b.readyMask=3;b.trialStarts=1;b.trialBoot=1;}
         if(kind==3)b.mac[0]++;
         install(d,1,b);
-        if(kind==4)d.files["/resource/codex-status/app-update.0"]={1};
-        if(kind==5)memcpy(d.files[paths[1]].data(),"AUT2",4);
-        if(kind==6)d.files[paths[1]][4]=3;
-        if(kind==7){d.files[paths[0]].resize(2);d.files[paths[1]].resize(3);}
+        if(kind==4)d.files[paths[1]][0]^=1;
+        if(kind==5)d.files[paths[1]][4]=3;
+        if(kind==6){d.files[paths[0]].resize(2);d.files[paths[1]].resize(3);}
         Ap01SetJournalV3 j(d.ops(),mac);auto result=j.load();
-        CHECK(result==(kind==4||kind==5?R::Legacy:kind==6?R::Unsupported:kind==8?R::Ok:R::Corrupt));
-        CHECK(j.writable()==(kind==8));
+        CHECK(result==(kind==4||kind==5||kind==7?R::Ok:R::Corrupt));
+        CHECK(j.writable()==(kind==4||kind==5||kind==7));
     }
     for(int fault=0;fault<5;++fault){Disk d;install(d,0,a);
         d.failExists=fault==0;d.failOpen=fault==1;d.failClose=fault==2;d.failRead=fault==3;d.failSize=fault==4;

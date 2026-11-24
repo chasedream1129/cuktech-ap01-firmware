@@ -24,7 +24,7 @@ static void seal(std::vector<uint8_t> &p) {
     memset(p.data()+192,0,32);uint8_t hash[32];syncSha256(p.data(),p.size(),hash);memcpy(p.data()+192,hash,32);
 }
 static std::vector<uint8_t> fixture() {
-    std::vector<uint8_t> p(320);memcpy(p.data(),"APX2",4);
+    std::vector<uint8_t> p(320);memcpy(p.data(),"APX\0",4);
     const uint32_t words[]={2,256,320,1,1,3,0,1,0,256,48,0,16,16,16,32,16,16,16,128,256,
                             0,2,4,0,0,304,2,1,3,2};
     for(unsigned i=0;i<31;++i)put(p.data()+4+4*i,words[i]);

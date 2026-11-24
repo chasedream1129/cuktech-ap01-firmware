@@ -85,4 +85,4 @@ cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
 完整 ROM 打包和四个固定 Settings hooks 由 `tooling/scripts/build-native-app-rom.py` 负责。输出包含 NULL timer guard 与 OTA/恢复校验。`build-firmware.py` 与 `native_build.py` 统一负责独立版及 App 版的平台编译、审计、预算提取、链接与打包；外部 App 单独使用 `build-app-v3.py --app-config ...` 构建，不静态嵌入平台 ROM。`test_native_maintenance.cpp` 保留维护回归，并通过 `AP01_MAINTENANCE_ONLY_TEST=1` 在不链接 App/渲染器时验证八位码 OTA、轮换/重放、重启恢复和无稳定记录切槽。
 
 
-维护凭据使用说明见 [本地维护凭据菜单](access-menu-0031.md)；App 接口见 [平台 C ABI](../../docs/app-platform-api-v3.md)。
+App 接口见 [平台 C ABI](../../docs/app-platform-api-v3.md)。

@@ -105,19 +105,14 @@ R Ap01SetJournalV3::read(unsigned i,uint8_t *out,bool &found){
     else if(size!=int32_t(AP01_SET_RECORD_BYTES_V3))result=R::Corrupt;
     if(result==R::Ok&&io.read(io.context,fd,out,AP01_SET_RECORD_BYTES_V3)!=int(AP01_SET_RECORD_BYTES_V3))result=R::Io;
     if(io.close(io.context,fd))result=R::Io;
-    if(result==R::Ok&&!memcmp(out,"AUT2",4))return R::Legacy;
-    if(result==R::Ok&&!memcmp(out,"AUT3",4)&&u32(out+4)!=2)return R::Unsupported;
     return result;
 }
 R Ap01SetJournalV3::load(){
     resolved=false;present=false;record={};
     if(!io.exists||!io.open||!io.close||!io.read||!io.size||!io.write)return R::Io;
-    for(const char *old:{"/resource/codex-status/app-update.0","/resource/codex-status/app-update.1"}){
-        int exists=io.exists(io.context,old);if(exists<0)return R::Io;if(exists)return R::Legacy;
-    }
     uint8_t bytes[2][AP01_SET_RECORD_BYTES_V3]{};Ap01SetRecordV3 records[2];bool found[2]{},good[2]{};
     for(unsigned i=0;i<2;++i){auto result=read(i,bytes[i],found[i]);
-        if(result==R::Io||result==R::Legacy||result==R::Unsupported)return result;
+        if(result==R::Io)return result;
         good[i]=result==R::Ok&&ap01DecodeSetRecordV3(bytes[i],records[i]);
         if(good[i]&&memcmp(records[i].mac,device,6))return R::Corrupt;
     }

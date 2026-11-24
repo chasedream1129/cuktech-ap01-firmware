@@ -86,11 +86,6 @@ R Ap01SetDownloadV3::ready(const uint8_t transaction[16],unsigned index,uint32_t
     };
     int exists=io.exists(io.context,final);if(exists<0)return R::Storage;
     if(!exists){
-        memcpy(final+prefix+64,".apx2",6);
-        exists=io.exists(io.context,final);if(exists<0)return R::Storage;
-        if(!exists)memcpy(final+prefix+64,".apx",5);
-    }
-    if(!exists){
         if(r->received[index]!=entry.package_bytes)return R::Bounds;
         char incoming[100];incomingPath(transaction,index,incoming);
         auto result=validate(incoming);if(result!=R::Ok)return result;

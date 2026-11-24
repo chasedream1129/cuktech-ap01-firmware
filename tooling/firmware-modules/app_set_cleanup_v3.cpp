@@ -33,10 +33,8 @@ R ap01CleanupSetV3(Ap01SetJournalV3 &journal,const Ap01VfsOps &io,const Ap01Mani
     if(obsolete)for(unsigned i=0;i<obsolete->count;++i){bool referenced=false;
         if(keep)for(unsigned j=0;j<keep->count;++j)if(!memcmp(obsolete->entries[i].digest,keep->entries[j].digest,32)){referenced=true;break;}
         if(referenced)continue;
-        for(const char *suffix:{".apx",".apx2"}){
-            path(name,"/resource/app-store/packages/",obsolete->entries[i].digest,32,suffix);
-            auto result=remove(name);if(result!=R::Ok)return result;
-        }
+        path(name,"/resource/app-store/packages/",obsolete->entries[i].digest,32,".apx");
+        auto result=remove(name);if(result!=R::Ok)return result;
     }
     for(unsigned i=0;i<8;++i){char suffix[]="-0.part";suffix[1]=char('0'+i);
         path(name,"/resource/app-store/incoming/",record.transaction,16,suffix);
