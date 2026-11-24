@@ -6,7 +6,7 @@ namespace {
 using P=Ap01SetPhase;
 void hex(const uint8_t *bytes,unsigned n,char *out){const char *digits="0123456789abcdef";
     for(unsigned i=0;i<n;++i){out[2*i]=digits[bytes[i]>>4];out[2*i+1]=digits[bytes[i]&15];}out[2*n]=0;}
-void manifestPath(const uint8_t *digest,char *out){strcpy(out,"/resource/app-store/manifests/");unsigned n=strlen(out);hex(digest,32,out+n);memcpy(out+n+64,".amf3",6);}
+void manifestPath(const uint8_t *digest,char *out){strcpy(out,"/resource/app-store/manifests/");unsigned n=strlen(out);hex(digest,32,out+n);memcpy(out+n+64,".amf",sizeof(".amf"));}
 bool terminal(P p){return p==P::Succeeded||p==P::FailedRolledBack||p==P::Cancelled||p==P::RecoveryRequired;}
 }
 AppPackageReader Ap01SetService::ManifestFile::reader(){return {this,size,[](void *p,uint32_t at,uint8_t *out,uint32_t n){auto &s=*(ManifestFile*)p;
@@ -150,7 +150,7 @@ Ap01HttpReply Ap01SetService::handle(const Ap01HttpRequest &request,const char *
     }
     if(command.action!=A::Cancel&&!hydrate())return reply(503,"manifest_read");
     if(command.action==A::Chunk||command.action==A::Ready){
-        auto result=command.action==A::Chunk?download->chunk(command.transaction,command.index,command.offset,command.bytes,command.length):download->ready(command.transaction,command.index,1);
+        auto result=command.action==A::Chunk?download->chunk(command.transaction,command.index,command.offset,command.bytes,command.length):download->ready(command.transaction,command.index);
         using D=Ap01SetDownloadResult;if(result==D::Unknown)frozen=true;
         return reply(result==D::Ok?200:result==D::Unknown||result==D::Storage?503:409,result==D::Ok?"":result==D::Unknown?"operation_unknown":"package_rejected");
     }

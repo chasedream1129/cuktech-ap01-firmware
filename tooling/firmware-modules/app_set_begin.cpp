@@ -54,7 +54,7 @@ Ap01ManifestPublishResult ap01PublishManifest(const Ap01VfsOps &io,const AppPack
     char final[112]="/resource/app-store/manifests/",temporary[112];
     constexpr unsigned prefix=sizeof("/resource/app-store/manifests/")-1;const char *hex="0123456789abcdef";
     for(unsigned i=0;i<32;++i){final[prefix+2*i]=hex[validated.digest[i]>>4];final[prefix+2*i+1]=hex[validated.digest[i]&15];}
-    memcpy(final+prefix+64,".amf3",6);memcpy(temporary,final,prefix+64);memcpy(temporary+prefix+64,".part",6);
+    memcpy(final+prefix+64,".amf",sizeof(".amf"));memcpy(temporary,final,prefix+64);memcpy(temporary+prefix+64,".part",6);
     auto compare=[&](const char *path,bool exact,uint32_t &size){
         int fd=io.open(io.context,path,0);if(fd<0)return Result::Storage;
         int32_t length=io.size(io.context,fd);Result result=Result::Ok;

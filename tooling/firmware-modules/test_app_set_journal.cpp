@@ -247,11 +247,11 @@ static void publication(const char *package){
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)),{});
     AppPackageReader reader{&bytes,uint32_t(bytes.size()),[](void *p,uint32_t at,uint8_t *out,uint32_t n){auto &b=*(std::vector<uint8_t>*)p;
         if(at>b.size()||n>b.size()-at)return false;memcpy(out,b.data()+at,n);return true;}};
-    AppPackageView view{};AppPackageLimits limits{1u<<24,1u<<25,1u<<24,1u<<24,1,127,nullptr,3};CHECK(appPackageValidate(reader,limits,view)==AppPackageError::Ok);
+    AppPackageView view{};AppPackageLimits limits{1u<<24,1u<<25,1u<<24,1u<<24,127,nullptr,3};CHECK(appPackageValidate(reader,limits,view)==AppPackageError::Ok);
     Ap01Manifest manifest{};manifest.sequence=1;manifest.count=1;manifest.digest[0]=7;
     auto &e=manifest.entries[0];strcpy(e.id,view.app_id);strcpy(e.version,view.version);memcpy(e.digest,view.digest,32);
     e.package_bytes=bytes.size();e.image_bytes=view.image_bytes+view.bss_bytes;e.heap_bytes=view.heap_bytes;e.stack_bytes=view.stack_bytes;
-    e.capabilities=view.required_services;e.data_min=view.data_read_min;e.data_max=view.data_read_max;e.data_write=view.data_write_version;
+    e.capabilities=view.required_services;
     const char *hex="0123456789abcdef";std::string final="/resource/app-store/packages/";
     for(auto b:e.digest){final+=hex[b>>4];final+=hex[b&15];}final+=".apx";
     for(unsigned scenario=0;scenario<8;++scenario){
@@ -261,8 +261,8 @@ static void publication(const char *package){
         install(disk,0,r);Ap01SetJournal journal(disk.ops(),mac);CHECK(journal.load()==R::Ok);
         Ap01AppWriteGate gate;CHECK(gate.writes(true));Ap01AppReboot reboot;Ap01SetCommit commit(journal,gate,reboot);
         struct Packages {AppPackageReader reader;bool fail;unsigned opens=0,closes=0;} state{reader,scenario==5};
-        Ap01ManifestPackages packages{&state,[](void *p,const Ap01ManifestEntry &,AppPackageReader &out,uint32_t &version){
-            auto &s=*(Packages*)p;if(s.fail)return false;++s.opens;out=s.reader;version=1;return true;
+        Ap01ManifestPackages packages{&state,[](void *p,const Ap01ManifestEntry &,AppPackageReader &out){
+            auto &s=*(Packages*)p;if(s.fail)return false;++s.opens;out=s.reader;return true;
         },[](void *p,AppPackageReader &out){++((Packages*)p)->closes;out={};}};
         if(scenario==1||scenario==2)CHECK(gate.enter());
         if(scenario==3)disk.journalCut=20;
@@ -297,14 +297,14 @@ static void publication(const char *package){
         if(fault==3)disk.journalCut=31;
         if(fault==4)for(auto &f:disk.files)if(f.first.find(".part")!=std::string::npos)f.second.back()^=1;
         if(fault==5){disk.files[final]=bytes;disk.files[final].back()^=1;}
-        if(fault==6)disk.files[final+"2"]=bytes;
-        auto result=download.ready(r.transaction,0,1);
+        if(fault==6)disk.files[final]=bytes;
+        auto result=download.ready(r.transaction,0);
         CHECK(result==((fault==0||fault==6)?D::Ok:fault>=4?D::Package:D::Unknown));
         if(fault==4||fault==5){CHECK(!journal.current()->readyMask&&!disk.renames);continue;}
         disk.renameLost=disk.renameFails=false;disk.journalCut=-1;CHECK(journal.load()==R::Ok);
-        Ap01SetDownload resumed(disk.ops(),journal,manifest);CHECK(resumed.ready(r.transaction,0,1)==D::Ok);
-        CHECK(journal.current()->readyMask==1&&disk.files[fault==6?final+"2":final]==bytes);
-        unsigned calls=disk.renames;CHECK(resumed.ready(r.transaction,0,1)==D::Ok&&calls==disk.renames);
+        Ap01SetDownload resumed(disk.ops(),journal,manifest);CHECK(resumed.ready(r.transaction,0)==D::Ok);
+        CHECK(journal.current()->readyMask==1&&disk.files[final]==bytes);
+        unsigned calls=disk.renames;CHECK(resumed.ready(r.transaction,0)==D::Ok&&calls==disk.renames);
         CHECK(resumed.chunk(r.transaction,0,0,bytes.data(),1)==D::State);
         CHECK(journal.load()==R::Ok&&journal.current()->readyMask==1);
     }
@@ -353,7 +353,7 @@ static void manifestPublication(const char *path){
     for(auto b:parsed.digest){stem+=hex[b>>4];stem+=hex[b&15];}
     for(size_t prefix=0;prefix<=bytes.size();++prefix){Disk disk;disk.files[stem+".part"]={bytes.begin(),bytes.begin()+prefix};
         CHECK(ap01PublishManifest(disk.ops(),reader,limits,parsed)==M::Ok);
-        CHECK(disk.files[stem+".amf3"]==bytes&&disk.renames==1);
+        CHECK(disk.files[stem+".amf"]==bytes&&disk.renames==1);
         CHECK(ap01PublishManifest(disk.ops(),reader,limits,parsed)==M::Ok&&disk.renames==1);
     }
     for(unsigned fault=0;fault<5;++fault){Disk disk;
@@ -361,12 +361,12 @@ static void manifestPublication(const char *path){
         if(fault==1)disk.renameLost=true;
         if(fault==2)disk.renameFails=true;
         if(fault==3){disk.files[stem+".part"]=bytes;disk.files[stem+".part"][0]^=1;}
-        if(fault==4){disk.files[stem+".amf3"]=bytes;disk.files[stem+".amf3"][0]^=1;}
+        if(fault==4){disk.files[stem+".amf"]=bytes;disk.files[stem+".amf"][0]^=1;}
         CHECK(ap01PublishManifest(disk.ops(),reader,limits,parsed)==(fault>=3?M::Conflict:M::Unknown));
         if(fault>=3){CHECK(!disk.writes&&!disk.renames);continue;}
         disk.cut=320;disk.renameLost=disk.renameFails=false;
         CHECK(ap01PublishManifest(disk.ops(),reader,limits,parsed)==M::Ok);
-        CHECK(disk.files[stem+".amf3"]==bytes);
+        CHECK(disk.files[stem+".amf"]==bytes);
     }
     for(unsigned fault=0;fault<6;++fault){Disk disk;Ap01SetJournal journal(disk.ops(),mac);CHECK(journal.load()==R::Empty);
         uint8_t transaction[16]={9};Ap01SetRecord plan{};
@@ -378,11 +378,11 @@ static void manifestPublication(const char *path){
         using B=Ap01SetBeginResult;
         CHECK(result==(fault==1?B::Space:fault>=2&&fault<=4?B::Unknown:B::New));
         if(fault==1){CHECK(!disk.writes&&!disk.renames);continue;}
-        if(fault==3){CHECK(journal.load()==R::Corrupt);CHECK(disk.files[stem+".amf3"]==bytes);continue;}
+        if(fault==3){CHECK(journal.load()==R::Corrupt);CHECK(disk.files[stem+".amf"]==bytes);continue;}
         if(fault==2||fault==4){CHECK(!journal.current());CHECK(journal.load()==R::Empty);
             disk.renameLost=disk.mkdirFails=false;
             CHECK(ap01BeginSet(journal,disk.ops(),nullptr,reader,limits,transaction,mac,"owner",4096,parsed,plan)==B::New);}
-        CHECK(journal.current()->phase==P::Receiving&&disk.files[stem+".amf3"]==bytes);
+        CHECK(journal.current()->phase==P::Receiving&&disk.files[stem+".amf"]==bytes);
         unsigned writes=disk.writes;disk.freeBytes=0;
         CHECK(ap01BeginSet(journal,disk.ops(),nullptr,reader,limits,transaction,mac,"owner",4096,parsed,plan)==B::Replay);
         CHECK(disk.writes==writes);
@@ -437,7 +437,6 @@ static void cleanup(){
         install(disk,0,record);install(disk,1,prior);
         for(unsigned digest=3;digest<=5;++digest){
             disk.files[packagePath(digest)]={uint8_t(digest)};
-            disk.files[packagePath(digest)+"2"]={uint8_t(digest)};
         }
         std::string incoming="/resource/app-store/incoming/01"+std::string(30,'0')+"-0.part";
         disk.files[incoming]={1};
@@ -450,8 +449,6 @@ static void cleanup(){
         disk.cut=320;disk.removeFails=disk.removeLost=false;disk.lostWriteAt=0;
         CHECK(journal.load()==R::Ok);CHECK(ap01CleanupSet(journal,disk.ops(),&old,candidate)==C::Ok);
         CHECK(!journal.current()->cleanupPending&&!disk.files.count(packagePath(phase==0?3:4))&&!disk.files.count(incoming));
-        CHECK(!disk.files.count(packagePath(phase==0?3:4)+"2"));
-        CHECK(disk.files.count(packagePath(5)+"2")&&disk.files.count(packagePath(phase==0?4:3)+"2"));
         unsigned removes=disk.removes;CHECK(ap01CleanupSet(journal,disk.ops(),&old,candidate)==C::Ok&&disk.removes==removes);
     }
 }
@@ -469,12 +466,12 @@ static void fullTransactions(const char *appPath,const char *manifestPath,const 
         Ap01SetJournal journal(disk.ops(),mac);CHECK(journal.load()==R::Empty);
         auto currentBytes=original;Ap01Manifest current{};
         struct Store {Disk &disk;Ap01ManifestLimits limits;
-            static bool open(void *p,const Ap01ManifestEntry &e,AppPackageReader &out,uint32_t &version){auto &s=*(Store*)p;
+            static bool open(void *p,const Ap01ManifestEntry &e,AppPackageReader &out){auto &s=*(Store*)p;
                 auto it=s.disk.files.find(digestPath("/resource/app-store/packages/",e.digest,".apx"));if(it==s.disk.files.end())return false;
-                out=bytesReader(it->second);version=1;return true;}
+                out=bytesReader(it->second);return true;}
             static void close(void *,AppPackageReader &r){r={};}
             static bool check(void *p,const uint8_t *digest,uint64_t version){auto &s=*(Store*)p;
-                auto it=s.disk.files.find(digestPath("/resource/app-store/manifests/",digest,".amf3"));if(it==s.disk.files.end())return false;
+                auto it=s.disk.files.find(digestPath("/resource/app-store/manifests/",digest,".amf"));if(it==s.disk.files.end())return false;
                 Ap01Manifest parsed{};return ap01ReadManifest(bytesReader(it->second),s.limits,parsed)==Ap01ManifestError::Ok&&
                     parsed.sequence==version&&!memcmp(parsed.digest,digest,32)&&
                     ap01CheckManifestPackages(parsed,{p,open,close})==Ap01ManifestError::Ok;}
@@ -504,7 +501,7 @@ static void fullTransactions(const char *appPath,const char *manifestPath,const 
             for(unsigned i=0;i<2;++i)if(plan.changedMask&(1u<<i)){
                 auto &b=payloads[i];for(uint32_t at=0;at<b.size();at+=1024){uint32_t n=std::min(uint32_t(b.size())-at,1024u);
                     CHECK(download.chunk(txn,i,at,b.data()+at,n)==D::Ok);}
-                CHECK(download.ready(txn,i,1)==D::Ok);
+                CHECK(download.ready(txn,i)==D::Ok);
                 if(i==0&&(plan.changedMask&2))CHECK(commit.commit(txn,expected,generation?current.sequence:0,next,packages,0)==C::NotReady);
             }
             CHECK(commit.commit(txn,expected,generation?current.sequence:0,next,packages,0)==C::Pending);
@@ -576,7 +573,7 @@ static void httpService(const char *appPath,const char *manifestPath,const char 
             if(dropResponse){dropResponse=false;reply.status=503;return reply;}
             CHECK(sscanf(wire.output.c_str(),"HTTP/1.1 %d",&reply.status)==1);
             auto body=wire.output.find("\r\n\r\n");CHECK(body!=std::string::npos);reply.bytes=wire.output.substr(body+4).c_str();return reply;};
-        std::vector<uint8_t> begin(64+manifest.size());memcpy(begin.data(),"ASB3",4);begin[4]=1;begin[6]=64;
+        std::vector<uint8_t> begin(64+manifest.size());memcpy(begin.data(),"ASB\0",4);begin[4]=1;begin[6]=64;
         for(unsigned i=0;i<4;++i)begin[48+i]=uint8_t(manifest.size()>>(8*i));
         memcpy(begin.data()+64,manifest.data(),manifest.size());
         auto beginRequest=[&](uint32_t now){request.body=begin.data();request.length=begin.size();return send("POST","/api/app/update/begin",now);};
@@ -629,12 +626,12 @@ static void httpService(const char *appPath,const char *manifestPath,const char 
             CHECK(send("POST","/api/app/update/commit",102).status==202);
             seq=journal.current()->sequence;CHECK(beginRequest(200).status==200);
             request.length=0;CHECK(send("POST","/api/app/update/commit",200).status==202&&journal.current()->sequence==seq);
-            disk.files.erase(digestPath("/resource/app-store/manifests/",journal.current()->newDigest,".amf3"));
+            disk.files.erase(digestPath("/resource/app-store/manifests/",journal.current()->newDigest,".amf"));
             Ap01SetService recovered(disk.ops(),journal,gate,reboot,limits,mac,11,4096);
             request.method="POST";request.path="/api/app/update/cancel";
             CHECK(recovered.handle(request,"ap01-menu-maintenance",210).status==200);
             recovered.tick(210);CHECK(journal.current()->cleanupPending&&gate.held());
-            disk.files[digestPath("/resource/app-store/manifests/",journal.current()->newDigest,".amf3")]=manifest;
+            disk.files[digestPath("/resource/app-store/manifests/",journal.current()->newDigest,".amf")]=manifest;
             disk.removeLost=true;recovered.tick(1210);CHECK(journal.current()->cleanupPending&&gate.held());
             disk.removeLost=false;unsigned writes=disk.writes;recovered.tick(2210);CHECK(disk.writes==writes);
             request.method="GET";request.path="/api/app/update/result";
@@ -690,10 +687,10 @@ static void httpParsing(){
     Ap01HttpRequest request{};request.method="GET";request.path="/api/app/status";request.length=0;
     const char *device="010203040506";Ap01SetHttpCommand command;
     CHECK(ap01ParseSetHttp(request,device,command)==200&&command.action==Ap01SetHttpAction::Status);
-    request.path="/api/app/update/begin";CHECK(ap01ParseSetHttp(request,device,command)==404);
+    request.path="/api/app/update/unknown";CHECK(ap01ParseSetHttp(request,device,command)==404);
     request.path="/api/app/update/begin";CHECK(ap01ParseSetHttp(request,device,command)==405);
     request.method="POST";request.deviceMac=device;request.requestId="01000000000000000000000000000000";
-    uint8_t body[128]{};memcpy(body,"ASB3",4);body[4]=1;body[6]=64;body[48]=64;
+    uint8_t body[128]{};memcpy(body,"ASB\0",4);body[4]=1;body[6]=64;body[48]=64;
     request.body=body;request.length=sizeof(body);request.contentType="application/octet-stream";
     CHECK(ap01ParseSetHttp(request,device,command)==200&&command.length==64&&command.bytes==body+64);
     for(unsigned i=52;i<64;++i){body[i]=1;CHECK(ap01ParseSetHttp(request,device,command)==400&&!command.bytes);body[i]=0;}
@@ -734,7 +731,7 @@ static int httpPeer(){
             service(d.ops(),journal,gate,reboot,limits,mac,id,4096),fs(d.ops(),"/resource/maintenance-test"){
             auto result=journal.load();CHECK(result==R::Ok||result==R::Empty);
             if(observed){
-                const auto &bytes=*observed;CHECK(bytes.size()==912&&!memcmp(bytes.data(),"ARV3\x01\0\0\0",8));
+                const auto &bytes=*observed;CHECK(bytes.size()==912&&!memcmp(bytes.data(),"ARV\0\x01\0\0\0",8));
                 const auto *raw=bytes.data();const auto *record=journal.current();CHECK(record);
                 CHECK(record->phase==P::Succeeded||record->phase==P::FailedRolledBack);
                 bool approved=record->phase==P::Succeeded;
@@ -743,7 +740,7 @@ static int httpPeer(){
                 CHECK(modelU64(raw+8)==id&&id==(approved?record->trialBoot:record->rollbackBoot));
                 CHECK(modelU64(raw+16)==version&&!memcmp(raw+48,digest,32));
                 CHECK(modelU32(raw+32)==1&&modelU32(raw+36)==unsigned(Ap01SupervisorState::Healthy)&&!modelU32(raw+40));
-                if(version){Ap01AppSetFiles files(disk.ops());auto path=digestPath("/resource/app-store/manifests/",digest,".amf3");
+                if(version){Ap01AppSetFiles files(disk.ops());auto path=digestPath("/resource/app-store/manifests/",digest,".amf");
                     CHECK(files.stage(path.c_str(),digest,limits,1u<<24)==Ap01SetFilesResult::Ready);
                     CHECK(ap01ReadManifest(files.reader(),limits,running)==Ap01ManifestError::Ok);}
                 CHECK(modelU32(raw+24)==running.count&&modelU32(raw+28)==running.count);
@@ -757,7 +754,7 @@ static int httpPeer(){
             }else{
             Ap01SetSelector selector(journal,id);
             auto selected=selector.select(this,[](void *p,const uint8_t *digest,uint64_t version){auto &b=*(Boot *)p;
-                Ap01AppSetFiles files(b.disk.ops());auto path=digestPath("/resource/app-store/manifests/",digest,".amf3");
+                Ap01AppSetFiles files(b.disk.ops());auto path=digestPath("/resource/app-store/manifests/",digest,".amf");
                 return files.stage(path.c_str(),digest,b.limits,1u<<24)==Ap01SetFilesResult::Ready&&files.version()==version&&
                     ap01ReadManifest(files.reader(),b.limits,b.running)==Ap01ManifestError::Ok;});
             if(selected.mode!=Ap01SetBootMode::Maintenance){
@@ -830,4 +827,4 @@ static int httpPeer(){
     }
     return 0;
 }
-int main(int argc,char **argv){if(argc==2&&!strcmp(argv[1],"--http-peer"))return httpPeer();CHECK(argc==4);httpParsing();runtimeReporting();httpService(argv[1],argv[2],argv[3]);fullTransactions(argv[1],argv[2],argv[3]);cleanup();cancellation();publication(argv[1]);manifestPublication(argv[2]);beginPlanning();codec();torn();recovery();corrupt();selection();observation();rebootScheduling();downloads();printf("AUT3: %u checks; journal faults, publication, begin/commit/cancel/cleanup, single/batch success and whole-set rollback passed\n",checks);}
+int main(int argc,char **argv){if(argc==2&&!strcmp(argv[1],"--http-peer"))return httpPeer();CHECK(argc==4);httpParsing();runtimeReporting();httpService(argv[1],argv[2],argv[3]);fullTransactions(argv[1],argv[2],argv[3]);cleanup();cancellation();publication(argv[1]);manifestPublication(argv[2]);beginPlanning();codec();torn();recovery();corrupt();selection();observation();rebootScheduling();downloads();printf("AUT: %u checks; journal faults, publication, begin/commit/cancel/cleanup, single/batch success and whole-set rollback passed\n",checks);}

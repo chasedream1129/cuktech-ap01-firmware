@@ -53,7 +53,7 @@ def check(manifest_path):
         assert all(Path(item['path']).resolve().is_relative_to(ROOT) for item in audit['input_headers'])
         loader = manifest.get('app_loader', {})
         if 'manifest_path' in loader:
-            assert loader['manifest_path'] == ('/resource/app-store/manifests/<content-digest>.amf3' if loader.get('journal_selection') else '/resource/app-store/current.amf3')
+            assert loader['manifest_path'] == ('/resource/app-store/manifests/<content-digest>.amf' if loader.get('journal_selection') else '/resource/app-store/current.amf')
             assert loader['staging_bytes'] == 1 << 22
             assert loader['file_io_executor'] == 'worker' and loader['app_start_executor'] == 'ui'
             names = {Path(item['source']).name for item in audit['objects']}

@@ -1,8 +1,8 @@
-# APX 容器版本 2／App ABI 3
+# APX 容器格式 1／App ABI 3
 
 当前加载平台基于原厂 **1.0.2_0055**，修改版为 **0.1.3**。固件 Release 与业务 App 包分别构建、分别发布，固件发布流程见 [版本发布](releasing.md)；本格式版本不随固件 tag 改变。
 
-写入器和生产加载器使用 App ABI 3。容器版本为 2，头部为 256 字节。平台函数表 3.1 与包头 ABI 3/0 是不同层次，见 [平台接口](app-platform-api.md)。
+写入器和生产加载器使用 App ABI 3。容器版本为 1，头部为 256 字节。平台表使用单一 ABI 版本字段，见 [平台接口](app-platform-api.md)。
 
 三个入口是 start、event、health。App 代码和已发布回调保留至重启，不提供 prepare_stop/stop 或在线卸载。接口定义见 `tooling/firmware-modules/app_abi.h`；生产实现为 `app_package.h/.cpp`，离线写入器为 `tooling/scripts/app_package.py`。
 
@@ -11,9 +11,9 @@
 | 头偏移 | 字段 | 要求 |
 | --- | --- | --- |
 | 0 | magic | ASCII `APX` 后跟一个零字节 |
-| 4, 8, 12 | 格式版本、头长、文件总长 | 2、256、实际文件大小 |
+| 4, 8, 12 | 格式版本、头长、文件总长 | 1、256、实际文件大小 |
 | 16, 20 | 目标、ISA | 1=AP01 平台合同、1=RV32IMAFC/ILP32F |
-| 24, 28 | ABI 主、次版本 | 3、0 |
+| 24, 28 | ABI 版本、保留字 | 3、0 |
 | 32, 36 | 必需服务位图低、高 32 位 | 必须为平台服务集合的子集 |
 | 40, 44 | 映像文件偏移、字节数 | 256、4 的倍数 |
 | 48, 52 | text 映像内偏移、字节数 | 0、非空 |
@@ -24,7 +24,7 @@
 | 88、92、96 | start/event/health 入口 | 每项 uint32，半字对齐且至少 2 字节位于 text |
 | 100、104 | 保留入口位置 | 必须为零 |
 | 108, 112 | 修正表文件偏移、记录数 | 紧随映像；每条 8 字节 |
-| 116, 120, 124 | 可读数据版本最小、最大、写版本 | 包含平台当前数据版本且写版本等于当前版本 |
+| 116, 120, 124 | 保留 | 全零 |
 | 128–159 | App ID | 1–31 字节 ASCII，余下全零 |
 | 160–191 | App 版本 | 同 App ID 编码 |
 | 192–223 | 内容 SHA256 | 计算时将本字段清零，覆盖整个文件 |
@@ -48,7 +48,7 @@ SHA256 证明内容一致性，不提供发布者签名；安装授权由固件�
 
 ```sh
 mkdir -p build/app_package-check
-python3 -B tooling/scripts/test-app_package.py --out build/app_package-check
+python3 -B tooling/scripts/test-app-package.py --out build/app_package-check
 ```
 
 覆盖 ABI 3 合法包、非支持 ABI 拒绝、保留入口非零、两基址修正、BSS、截断、读失败、摘要和资源预算。格式检查不等于硬件运行验收。

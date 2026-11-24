@@ -31,7 +31,7 @@ class Peer:
             return 200,dict(protocol=3,device_mac=mac,phase='succeeded',candidate_manifest='11'*32,
                 candidate_version=manifest['version']-1,boot_id=11,runtime_reporting=True,app_max=8,cleanup_pending=False,limits=dict(package_bytes=1<<24,image_bytes=1<<24,heap_bytes=1<<24,stack_bytes=1<<24,tasks=32,pages=256,capabilities=127,ram_bytes=1<<28,resident_bytes=1<<20))
         if endpoint=='update/begin':
-            assert binary and body[:8]==b'ASB3\x01\x00\x40\x00' and body[64:]==blob
+            assert binary and body[:8]==b'ASB\0\x01\x00\x40\x00' and body[64:]==blob
             assert body[8:40]==bytes.fromhex('11'*32)
             if not self.record:
                 self.record=dict(protocol=3,device_mac=mac,operation_id=params['operation_id'],phase='receiving',

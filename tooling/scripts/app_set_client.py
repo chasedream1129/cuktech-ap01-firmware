@@ -1,11 +1,11 @@
-"""Client-side AMF3/package and post-reboot identity checks; no device access."""
+"""Client-side AMF/package and post-reboot identity checks; no device access."""
 import hashlib
 import importlib.util
 from pathlib import Path
 import re
 import struct
 
-_spec = importlib.util.spec_from_file_location('amf3_builder', Path(__file__).with_name('app-manifest.py'))
+_spec = importlib.util.spec_from_file_location('amf_builder', Path(__file__).with_name('app-manifest.py'))
 _builder = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_builder)
 
@@ -18,26 +18,26 @@ def _text(raw):
 
 
 def inspect_manifest(blob):
-    if len(blob) < 64 or len(blob) > 3584 or blob[:4] != b'AMF3':
-        raise ValueError('invalid AMF3 header')
+    if len(blob) < 64 or len(blob) > 3584 or blob[:4] != b'AMF\0':
+        raise ValueError('invalid AMF header')
     version, header, size, count, entry_bytes, sequence, deps = struct.unpack_from('<HHIHHQH', blob, 4)
     if (version != 1 or header != 64 or size != len(blob) or count > 8 or entry_bytes != 160
             or not sequence or deps > 56 or blob[26:32] != bytes(6)
             or size != 64 + 160*count + 40*deps):
-        raise ValueError('invalid AMF3 bounds/version')
+        raise ValueError('invalid AMF bounds/version')
     digest = hashlib.sha256(blob[:32] + bytes(32) + blob[64:]).digest()
     if digest != blob[32:64]:
-        raise ValueError('AMF3 content digest mismatch')
+        raise ValueError('AMF content digest mismatch')
     apps = []
     for index in range(count):
         raw = blob[64+160*index:64+160*(index+1)]
         app_id, app_version = _text(raw[:32]), _text(raw[32:64])
-        values = struct.unpack_from('<7IQ5HHI', raw, 96)
-        package_bytes, image_bytes, heap, stack, data_min, data_max, data_write, capabilities, tcp, udp, order, tasks, pages, reserved, abi = values
+        values = struct.unpack_from('<4I12xQ5HHI', raw, 96)
+        package_bytes, image_bytes, heap, stack, capabilities, tcp, udp, order, tasks, pages, reserved, abi = values
         if (app_id in ('.', '..') or reserved or abi != 3 or order >= count or tasks > 4 or pages > 32
                 or package_bytes < 256 or not image_bytes or stack < 256 or stack & 15
-                or raw[148:] != bytes(12) or data_min > data_max
-                or not data_min <= data_write <= data_max or tasks*256 > stack
+                or raw[148:] != bytes(12) or any(raw[112:124])
+                or tasks*256 > stack
                 or 18080 in (tcp, udp) or raw[64:96] == bytes(32)):
             raise ValueError('invalid App entry')
         apps.append(dict(index=index, app_id=app_id, version=app_version, digest=raw[64:96].hex(),
@@ -71,9 +71,8 @@ def inspect_packages(manifest, blobs):
         entry = entries.get(info['app_id'])
         if entry is None or entry['index'] in found:
             raise ValueError('unexpected or duplicate package')
-        expected = struct.pack('<7IQ', len(blob), len(blob)-256-len(info['fixups'])*8+info['bss_bytes'],
-                               info['heap_bytes'], info['stack_bytes'], info['data_read_min'],
-                               info['data_read_max'], info['data_write_version'], info['required_services'])
+        expected = struct.pack('<4I12xQ', len(blob), len(blob)-256-len(info['fixups'])*8+info['bss_bytes'],
+                               info['heap_bytes'], info['stack_bytes'], info['required_services'])
         if entry['raw'][:96] != blob[128:224] or entry['raw'][96:132] != expected:
             raise ValueError('package does not match manifest metadata')
         found[entry['index']] = blob

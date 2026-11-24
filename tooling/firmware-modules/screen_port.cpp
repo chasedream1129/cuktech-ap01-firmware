@@ -107,7 +107,7 @@ static int present(ap01_surface *s,void *parent,const uint8_t *pixels,const uint
     }
     delete[] s->bytes;s->bytes=candidate;s->generation=generation;return 1;
 }
-extern "C" const ap01_lvgl_api ap01_lvgl={1,sizeof(ap01_lvgl_api),create,destroy,size,align,hide,label,present,retire,draw,text,background,text_color,text_font};
+extern "C" const ap01_lvgl_api ap01_lvgl={create,destroy,size,align,hide,label,present,retire,draw,text,background,text_color,text_font};
 extern "C" unsigned ap01_event_code(void *e){return *(uint32_t *)((uint8_t *)e+8)&0xffff7fff;}
 extern "C" unsigned ap01_event_key(void *e){return ROM(AP01_ROM_ADDR(0xa00d8af6),unsigned (*)(void *))(e);}
 extern "C" void *ap01_event_context(void *e){void *context;memcpy(&context,(uint8_t *)e+12,sizeof(context));return context;}

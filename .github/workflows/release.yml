@@ -28,6 +28,11 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Check App naming
+        run: |
+          if git ls-files -- ':!tooling/vendor/**' ':!docs/history/**' ':!roms/**' | grep -Ei '(_v[0-9]|-v[0-9]|apx2|0031)'; then exit 1; fi
+          if git grep -nE '(_[vV]3|V3([^0-9]|$)|/v3/|APX2|Apx2|apx2|AUT2|AUT3|AMF3|ASB3|ARV3|(Ap01|ap01|AP01_)[[:alnum:]_]*0041)' -- tooling/firmware-modules tooling/scripts; then exit 1; fi
+
       - name: Install RISC-V toolchain
         run: |
           archive=xpack-riscv-none-elf-gcc-12.5.0-1-linux-x64.tar.gz
@@ -51,11 +56,15 @@ jobs:
           mkdir -p build/release-services
           clang++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -pthread tooling/firmware-modules/app_supervision.cpp tooling/firmware-modules/test_app_supervision.cpp -o build/release-services/test-app-supervision
           build/release-services/test-app-supervision
+          python -B tooling/scripts/test-app-package.py --out build/release-services
           python -B tooling/scripts/test-native-services.py --out build/release-services --rom "dist/ap01-0055-base-${version}.bin"
           python -B tooling/scripts/build-firmware.py --target 0055 --boot-app --build-dir build/release-app-platform --output "dist/ap01-0055-app-platform-${version}.bin" --tool-prefix riscv-none-elf-
           python -B tooling/scripts/test-firmware.py --manifest "dist/ap01-0055-app-platform-${version}.manifest.json"
           python -B tooling/scripts/test-native-slot.py --rom "dist/ap01-0055-app-platform-${version}.bin"
           python -B tooling/scripts/test-rom-classification.py --base "dist/ap01-0055-base-${version}.bin" --app "dist/ap01-0055-app-platform-${version}.bin"
+
+      - name: Check standalone platform build
+        run: python -B tooling/scripts/test-platform-independence.py --out build/standalone --tool-prefix riscv-none-elf-
 
       - name: Archive build details
         uses: actions/upload-artifact@v4

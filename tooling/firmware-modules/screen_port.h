@@ -29,7 +29,6 @@ typedef struct ap01_window {
     unsigned dispatch_depth; /* UI-thread only; includes nested callbacks. */
 } ap01_window;
 typedef struct ap01_lvgl_api {
-    uint32_t abi_version,struct_bytes;
     void *(*obj_create)(void *parent);
     void (*obj_delete)(void *obj);
     void (*obj_size)(void *obj,int width,int height);

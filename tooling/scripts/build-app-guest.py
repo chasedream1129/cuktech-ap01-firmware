@@ -32,20 +32,20 @@ if a.snapshot:
         lengths=struct.unpack_from('<II',saved);assert all(n in (0,320) for n in lengths)
         slots=[saved[8+320*i:8+320*i+n] for i,n in enumerate(lengths)]
     for slot in slots:
-        assert not slot or (len(slot)==320 and slot[:4]==b'AUT3' and struct.unpack_from('<II',slot,4)==(2,320)
+        assert not slot or (len(slot)==320 and slot[:4]==b'AUT\0' and struct.unpack_from('<II',slot,4)==(1,320)
                             and zlib.crc32(slot[:316])==struct.unpack_from('<I',slot,316)[0])
     current=max((slot for slot in slots if slot),key=lambda slot:struct.unpack_from('<Q',slot,16)[0])
     assert struct.unpack_from('<I',current,12)[0]==(9 if a.boot_mode=='maintenance' else 5 if rollback else 3) and current[80:96].hex()==snapshot['operation_id']
     if empty_rollback:assert current[104:136]==bytes(32) and struct.unpack_from('<Q',current,24)[0]==0
     offset=104 if rollback and not empty_rollback else 136
-    digest=current[offset:offset+32].hex();manifest=files['/resource/app-store/manifests/'+digest+'.amf3'];parsed=inspect_manifest(manifest)
+    digest=current[offset:offset+32].hex();manifest=files['/resource/app-store/manifests/'+digest+'.amf'];parsed=inspect_manifest(manifest)
     assert parsed['digest']==digest and len(parsed['apps'])==2 and parsed['version']==struct.unpack_from('<Q',current,24 if rollback and not empty_rollback else 32)[0]
     packages=[]
     for app in parsed['apps']:
         path='/resource/app-store/packages/'+app['digest']+'.apx'
-        packages.append(files[path] if path in files else files[path+'2'])
+        packages.append(files[path])
     assert len(inspect_packages(parsed,packages))==2
-    a.package=out/'app.apx';a.manifest=out/'set.amf3';a.peer=out/'peer.apx'
+    a.package=out/'app.apx';a.manifest=out/'set.amf';a.peer=out/'peer.apx'
     for path,data in [(a.package,packages[0]),(a.peer,packages[1]),(a.manifest,manifest)]:path.write_bytes(data)
     (out/'journals.bin').write_bytes(struct.pack('<II',*(len(slot) for slot in slots))+b''.join(slot.ljust(320,b'\0') for slot in slots))
 elif not a.package:p.error('--package or --snapshot is required')
@@ -113,7 +113,7 @@ if a.manifest:
     report['execution_backend']='native_exec_memory'
     report['cpu']='rv32,xtheadcmo=true'
     report['substitutes'].append('fixed-address executable allocation instead of ROM heap; production reserve/publish unchanged')
-    for source,name,address,bound in [(a.manifest,'set.amf3',0xa81c0000,0x1000),(a.peer,'peer.apx',0xa81c1000,0x3e000 if a.snapshot else 0x3f000)]:
+    for source,name,address,bound in [(a.manifest,'set.amf',0xa81c0000,0x1000),(a.peer,'peer.apx',0xa81c1000,0x3e000 if a.snapshot else 0x3f000)]:
         assert source.stat().st_size<=bound
         if source.resolve()!=out/name:shutil.copyfile(source,out/name)
         report['extra_inputs'].append({'name':name,'address':address,'sha256':native.sha(out/name)})

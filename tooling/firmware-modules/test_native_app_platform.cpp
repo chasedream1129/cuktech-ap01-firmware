@@ -26,7 +26,7 @@ static int32_t pairing(void *,const Ap01AppHttpRequest *,uint64_t,Ap01Reply emit
 static int32_t online(void *){return 1;}
 static int32_t start(const Ap01PlatformApi *api,void *context,void **out){
     ++starts;assert(ap01Model.maintenanceStarts==1&&ap01Model.listening);
-    assert(api->abi_major==3&&api->capabilities==127&&api->rom_bytes==0x700000);
+    assert(api->abi_version==3&&api->capabilities==127&&api->rom_bytes==0x700000);
     assert(api->ui.attach(context,context,slots,pages,8,poll,tick,event)==0);
     assert(api->ui.host->apps==api->ui.app&&api->ui.host->app_count==1&&api->ui.app->capacity==8);
     assert(!strcmp(api->ui.app->app_id,"codex_status")&&ap01Model.mounts==1);
@@ -125,7 +125,7 @@ int main(int argc,char **argv){
         if(scenario==8)bytes[256]^=1;
         Backend backend;Ap01NativeAppPlatform platform(7,backend.port());
         assert(platform.bindWindow(&platform,ap01ModelStock));
-        AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,1,scenario==6?0u:127u,"codex_status",3};
+        AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,scenario==6?0u:127u,"codex_status",3};
         AppPackageReader reader{&bytes,uint32_t(bytes.size()),read};
         assert(platform.boot(reader,limits,digest)==R::Waiting&&!backend.reserves&&!starts);
         assert(platform.startMaintenance()&&!platform.startMaintenance());
@@ -162,7 +162,7 @@ int main(int argc,char **argv){
             memset(bytes.data()+192,0,32);uint8_t hash[32];syncSha256(bytes.data(),bytes.size(),hash);memcpy(bytes.data()+192,hash,32);
         }
         AppPackageReader reader{&bytes,uint32_t(bytes.size()),read};
-        AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,1,127,nullptr,3};AppPackageView view{};
+        AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,127,nullptr,3};AppPackageView view{};
         assert(appPackageValidate(reader,limits,view)==AppPackageError::Ok);
         Ap01ManifestEntry grant{};memcpy(grant.id,view.app_id,32);memcpy(grant.digest,view.digest,32);
         grant.image_bytes=view.image_bytes+view.bss_bytes;grant.heap_bytes=view.heap_bytes;grant.stack_bytes=view.stack_bytes;
@@ -185,7 +185,7 @@ int main(int argc,char **argv){
             if(i){memset(bytes.data()+128,0,32);memcpy(bytes.data()+128,"z_probe",7);
                 memset(bytes.data()+192,0,32);uint8_t hash[32];syncSha256(bytes.data(),bytes.size(),hash);memcpy(bytes.data()+192,hash,32);}
             AppPackageReader reader{&bytes,uint32_t(bytes.size()),read};
-            AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,1,127,nullptr,3};AppPackageView view{};
+            AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,127,nullptr,3};AppPackageView view{};
             assert(appPackageValidate(reader,limits,view)==AppPackageError::Ok);
             Ap01ManifestEntry grant{};memcpy(grant.id,view.app_id,32);memcpy(grant.digest,view.digest,32);
             grant.image_bytes=view.image_bytes+view.bss_bytes;grant.heap_bytes=view.heap_bytes;grant.stack_bytes=view.stack_bytes;

@@ -55,7 +55,7 @@ extern "C" __attribute__((section(".text.guest_entry"))) int guest_entry(uint32_
     ap01Model=Ap01ModelPlatform{};ap01Model.package=package;ap01Model.packageBytes=bytes;
     auto *platform=new Ap01NativeAppPlatform(42,{(void *)base,nullptr,reserve,publish});
     CHECK(platform&&platform->bindWindow((void *)1,ap01ModelStock));
-    AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,1,AP01_CODEX_CAPS,"codex_status",3};
+    AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,AP01_CODEX_CAPS,"codex_status",3};
     CHECK(platform->stageFile("/resource/app-current.apx",limits));
     platform->poll(platform);CHECK(!platform->execution().entered()&&ap01Model.taskCount==0);
     CHECK(platform->startMaintenance());platform->poll(platform);

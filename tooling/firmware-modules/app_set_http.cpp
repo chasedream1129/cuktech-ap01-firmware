@@ -45,7 +45,7 @@ int ap01ParseSetHttp(const Ap01HttpRequest &r,const char *mac,Ap01SetHttpCommand
         if(r.length>64+3584)return 413;
         if(!r.body||r.length<128||!r.contentType||strcmp(r.contentType,"application/octet-stream"))return 400;
         const auto *p=r.body;
-        if(memcmp(p,"ASB3",4)||p[4]!=1||p[5]||p[6]!=64||p[7]||u32(p+48)!=r.length-64)return 400;
+        if(memcmp(p,"ASB\0",4)||p[4]!=1||p[5]||p[6]!=64||p[7]||u32(p+48)!=r.length-64)return 400;
         for(unsigned i=52;i<64;++i)if(p[i])return 400;
         memcpy(value.expected,p+8,32);value.expectedVersion=uint64_t(u32(p+40))|uint64_t(u32(p+44))<<32;
         uint8_t any=0;for(auto b:value.expected)any|=b;

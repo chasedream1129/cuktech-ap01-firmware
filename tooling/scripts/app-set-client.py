@@ -1,4 +1,4 @@
-"""0041 reboot-switch collection client. Full AMF3 plus one or more changed APP_PACKAGE files."""
+"""Reboot-switch collection client. Full AMF plus one or more changed APP_PACKAGE files."""
 import argparse
 import importlib.util
 import json
@@ -59,7 +59,7 @@ class Installer(common.Installer):
         if status not in (200,202):
             return status,value
         if value.get('protocol')!=3:
-            raise ValueError('protocol v3 required')
+            raise ValueError('unexpected collection protocol')
         if not operation:
             return status,value
         r=self.record
@@ -146,7 +146,7 @@ class Installer(common.Installer):
             if self.clock()>=self.deadline:
                 raise Uncertain('budget expired; resume the same receipt')
             if status==404 and not self.record.get('acknowledged'):
-                header=bytearray(64);header[:4]=b'ASB3';struct.pack_into('<HH',header,4,1,64)
+                header=bytearray(64);header[:4]=b'ASB\0';struct.pack_into('<HH',header,4,1,64)
                 header[8:40]=bytes.fromhex(self.record['expected_manifest'])
                 struct.pack_into('<QI',header,40,self.record['expected_version'],len(manifest_blob))
                 status,value=self.mutate('POST','update/begin',bytes(header)+manifest_blob,binary=True)

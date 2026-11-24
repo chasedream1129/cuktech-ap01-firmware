@@ -48,7 +48,7 @@ ABI 3 配对回调会通过相同 VFS 写门保存绑定，维护路由不能在
 
 2026-11-05 原生身份路径已增加 `threadIdentity()` 与固定 ROM 审计脚本 `audit-native-thread-0041.py`。james.local Docker 中执行原厂 TLS/errno 指令：两个替代 TCB 分别指向不同 TLS，切回第一 TCB 重现原身份，TLS=0 时 lookup 返回 0 而 errno 返回全局兜底。生产薄包装的宿主 ROM 替身测试、零身份拒绝作用域及 RV32 编译通过。报告 `build/scope/thread-qemu.json` SHA256 `959571e6de6633765c7a38c883149927cb02ca2fed7daa1e7f25c2b251885b53`。任务记录为替身，未执行调度器，不声称线程生命周期/中断上下文已验证；接口限定 worker/task 上下文。C 表与 Runtime 接线仍未完成。
 
-2026-11-05 C 表接线推进：ABI 3.1 在旧 296 B 前缀之后追加 `write_scope`，文件适配器已绑定原生线程身份；C11/RV32 布局、生产多 App C 表的 Busy/零身份/跨线程/嵌套及回调失败区分测试通过，旧表由访问 helper 拒绝新功能。真实 App 重复构建、重定位/加载器审计及完整平台镜像通过。此记录替代“C 表未接”限制，但真实 Runtime 尚未调用新入口，旧逐调用恢复失败仍未解决；下一步必须逐项接恢复、Bundle、配对、激活，不能仅凭 provider 测试关闭任务。
+平台文件适配器绑定原生线程身份，按调用线程检查写权限和嵌套回调。
 
 2026-11-05 首次可写恢复已接线：`Ap01BusinessPort` 接收可选写作用域回调，ABI 3 Runtime 绑定到 C 表 helper；bootstrap 总是只读恢复，worker 在健康许可后取得整段租约再调用可写 begin。PENDING 返回正常等待，不执行 begin、不锁存失败；已有可写状态不重复取得租约。真实 I/O 失败或缺少扩展仍失败锁存；新业务运行库在绑定阶段要求 ABI 3.1，旧平台提前拒绝。
 

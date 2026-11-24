@@ -18,7 +18,7 @@ python3 -B tooling/scripts/test-firmware.py --manifest build/check/ap01-0055-app
 
 ```sh
 mkdir -p build/app_package-check
-python3 -B tooling/scripts/test-app_package.py --out build/app_package-check
+python3 -B tooling/scripts/test-app-package.py --out build/app_package-check
 ```
 
 `test-native-app-platform.py` 使用 `--out` 和 `--package` 检查 `codex_status` 包与宿主平台，需要预建输出目录和 Clang。`test-native-app-set.py` 另外要求 `--tool-prefix`，使用 `codex_status` 包验证 App 集合行为。App 构建方法见 [独立 App 使用说明](../project-workflow/ap01-app-update/d1-direct-app.md)。

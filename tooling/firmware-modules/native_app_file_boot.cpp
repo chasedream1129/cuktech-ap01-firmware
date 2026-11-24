@@ -26,7 +26,7 @@ Ap01SetSelection Ap01NativeAppFileBoot::stageSelected(Ap01SetSelector &selector)
         constexpr unsigned prefix=sizeof("/resource/app-store/manifests/")-1;
         const char *hex="0123456789abcdef";
         for(unsigned i=0;i<32;++i){path[prefix+2*i]=hex[digest[i]>>4];path[prefix+2*i+1]=hex[digest[i]&15];}
-        memcpy(path+prefix+64,".amf3",6);
+        memcpy(path+prefix+64,".amf",5);
         auto result=s.files.stage(path,digest,s.limits,s.stagingBytes);
         if(result==Ap01SetFilesResult::Ready&&s.files.version()!=version)result=Ap01SetFilesResult::Identity;
         s.ioResult.store(result,std::memory_order_release);

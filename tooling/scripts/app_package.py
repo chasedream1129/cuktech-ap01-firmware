@@ -1,7 +1,7 @@
 """Offline APX package writer. Input is a normalized linked image, never arbitrary ELF.
 
 The target loader accepts only BASE32 records; ELF handling belongs to the linker.
-Use test-app_package.py to cross-check these bytes with the firmware validator.
+Use test-app-package.py to cross-check these bytes with the firmware validator.
 """
 from pathlib import Path
 import argparse
@@ -15,10 +15,10 @@ HEADER = 256
 def package(image, config):
     required = {'app_id', 'version', 'text_bytes', 'ro_offset', 'ro_bytes', 'data_offset',
                 'data_bytes', 'bss_bytes', 'heap_bytes', 'stack_bytes', 'entries',
-                'data_read_min', 'data_read_max', 'data_write_version', 'required_services', 'fixups'}
-    if set(config) - {'abi_major'} != required:
+                'required_services', 'fixups'}
+    if set(config) - {'abi_version'} != required:
         raise ValueError('Exact APX manifest fields required: ' + ', '.join(sorted(required)))
-    abi = config.get('abi_major', 3)
+    abi = config.get('abi_version', 3)
     if type(abi) is not int or abi != 3:
         raise ValueError('Only App ABI 3 is supported')
     if len(config['entries']) != 3:
@@ -46,8 +46,6 @@ def package(image, config):
         raise ValueError('Lifecycle entries must be aligned inside text')
     if config['stack_bytes'] < 256 or config['stack_bytes'] % 16:
         raise ValueError('Stack must be at least 256 bytes and aligned to 16')
-    if not config['data_read_min'] <= config['data_write_version'] <= config['data_read_max']:
-        raise ValueError('App must read its own data version')
     h = bytearray(HEADER)
     h[:4] = b'APX\0'
     fixes = config['fixups']
@@ -64,13 +62,12 @@ def package(image, config):
     if total > 0xffffffff:
         raise ValueError('Package exceeds uint32 size')
     entries = config['entries'] + [0, 0]
-    words = [2, HEADER, total, 1, 1, abi, 0, services & 0xffffffff, services >> 32,
+    words = [1, HEADER, total, 1, 1, abi, 0, services & 0xffffffff, services >> 32,
              HEADER, len(image), 0, config['text_bytes'], config['ro_offset'], config['ro_bytes'],
              config['data_offset'], config['data_bytes'], config['bss_bytes'], 16,
              config['heap_bytes'], config['stack_bytes'], *entries,
-             HEADER + len(image), len(fixes), config['data_read_min'], config['data_read_max'],
-             config['data_write_version']]
-    struct.pack_into('<31I', h, 4, *words)
+             HEADER + len(image), len(fixes)]
+    struct.pack_into('<28I', h, 4, *words)
     for offset, key in ((128, 'app_id'), (160, 'version')):
         value = config[key].encode('ascii')
         if not 1 <= len(value) < 32 or any(chr(c) not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-+' for c in value):

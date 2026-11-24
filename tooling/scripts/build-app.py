@@ -23,7 +23,7 @@ if not out.is_dir() or any(out.iterdir()):p.error('out must be an existing empty
 config=native.read_app_config(a.app_config);tool=native.tools(a.tool_prefix);m=native.MODULES
 try:a.version=native.app_version(config,a.version)
 except ValueError as error:p.error(str(error))
-report={'built':False,'executed':False,'hardware_verified':False,'abi_major':3,'objects':[],
+report={'built':False,'executed':False,'hardware_verified':False,'abi_version':3,'objects':[],
         'compiler':subprocess.check_output([tool('g++'),'--version'],text=True).splitlines()[0],
         'app_config_sha256':native.sha(a.app_config),
         'builder_sha256':native.sha(Path(__file__))}
@@ -83,11 +83,10 @@ for base in (0x10000,0x100000):
         offsets.append([symbols[n] for n in entries])
 assert images[0]==images[1] and offsets[0]==offsets[1],'Normalized images differ'
 image=images[0];spans=image['spans'];ro=spans['.rodata'];data=spans.get('.data',[ro[0]+ro[1],0])
-manifest=dict(abi_major=3,app_id=a.app_id,version=a.version,text_bytes=spans['.text'][1],
+manifest=dict(abi_version=3,app_id=a.app_id,version=a.version,text_bytes=spans['.text'][1],
               ro_offset=ro[0],ro_bytes=ro[1],data_offset=data[0],data_bytes=data[1],
               bss_bytes=image['memory']-len(image['image']),heap_bytes=a.heap_bytes,stack_bytes=a.stack_bytes,
-              entries=offsets[0],data_read_min=1,data_read_max=1,data_write_version=1,
-              required_services=a.capabilities,fixups=[[at,struct.unpack_from('<I',image['image'],at)[0]] for at in image['fixups']])
+              entries=offsets[0],required_services=a.capabilities,fixups=[[at,struct.unpack_from('<I',image['image'],at)[0]] for at in image['fixups']])
 (out/'app.apx').write_bytes(app_package.package(image['image'],manifest))
 native.write_json(out/'app-manifest.json',manifest)
 report.update(built=True,normalized_link_bases_identical=True,unresolved_imports=0,

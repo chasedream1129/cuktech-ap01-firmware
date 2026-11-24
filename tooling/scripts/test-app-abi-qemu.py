@@ -185,7 +185,7 @@ def main():
                                 for offset in range(0,912,128):
                                     count=min(128,912-offset);chunk=bytes.fromhex(rsp.request(f'm{export["address"]+offset:x},{count:x}'))
                                     assert len(chunk)==count;data.extend(chunk)
-                                assert data[:8]==b'ARV3\x01\0\0\0'
+                                assert data[:8]==b'ARV\0\x01\0\0\0'
                                 suffix=f'.stage{stage}' if args.next_fixture else ''
                                 path=args.output.with_suffix(f'.{base:x}{suffix}.runtime.bin');assert not path.exists();path.write_bytes(data)
                                 stage_result['runtime']={'name':path.name,'sha256':sha(path)}

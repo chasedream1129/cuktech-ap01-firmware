@@ -1,4 +1,4 @@
-# AMF3 完整 App 集合 Manifest
+# AMF 完整 App 集合 Manifest
 
 D2 第一版编码与生产校验已实现。Manifest 表示一次开机的完整集合，独立于 APX 容器和后续集合事务日志。解析器为 `app_manifest.cpp`，离线写入器为 `app-manifest.py`；字段逐字节小端读取，不序列化 C++ struct。
 
@@ -8,7 +8,7 @@ D2 第一版编码与生产校验已实现。Manifest 表示一次开机的完�
 
 | 头偏移 | 字节 | 内容 |
 | --- | --- | --- |
-| 0 | 4 | ASCII AMF3 |
+| 0 | 4 | ASCII AMF 后跟零字节 |
 | 4 | 2 | 格式版本 1 |
 | 6 | 2 | 头大小 64 |
 | 8 | 4 | 文件总长度 |
@@ -28,7 +28,7 @@ App 条目严格按 app_id ASCII 字节排序，ID 唯一。所有字符串含 N
 | 96 | 4 | 包长度 |
 | 100 | 4 | image+bss 大小，不含堆/栈 |
 | 104 / 108 | 各 4 | 堆预算 / 累计任务栈预算 |
-| 112 / 116 / 120 | 各 4 | 数据读取最小 / 最大 / 写版本 |
+| 112 / 116 / 120 | 各 4 | 全零保留 |
 | 124 | 8 | 必需能力位 |
 | 132 / 134 | 各 2 | 分配 TCP / UDP 端口，0 表示没有 |
 | 136 | 2 | 启动序号，必须完整排列为 0..count-1 |
@@ -43,7 +43,7 @@ App 条目严格按 app_id ASCII 字节排序，ID 唯一。所有字符串含 N
 
 当前每项上限 4 任务、32 页面；整体上限从 `Ap01ManifestLimits` 输入。同协议非零端口不得重复，平台保留端口 18080 不分配。映像逐项向上对齐 16 B，再累计映像/堆/栈/任务/页面/存储，使用 uint64 防求和溢出；总 RAM 先扣 resident 维护预留。这里验证声明，实际创建任务/分配内存/挂页还须由平台 per-App provider 执行同一限额。
 
-`ap01CheckManifestPackages` 复用生产 `appPackageValidate`，在任何执行预留/start 前遍历整个集合；核对真实包 ID、版本、内容摘要、大小、映像/堆/栈、能力和数据合同，读取平台提供的当前数据版本。open 成功的 reader 在任何结果下均 close。预检通过不允许调用者随后修改文件；启动时仍通过 loader 再校验摘要。
+`ap01CheckManifestPackages` 复用生产 `appPackageValidate`，在任何执行预留/start 前遍历整个集合；核对真实包 ID、版本、内容摘要、大小、映像/堆/栈、能力。open 成功的 reader 在任何结果下均 close。预检通过不允许调用者随后修改文件；启动时仍通过 loader 再校验摘要。
 
 `Ap01AppSetBoot` 等待维护 ready，核对受信任选择方提供的 Manifest 摘要，预检全部包后才按 order 准备独立 loader/API/context 并启动。缺包/坏包使 prepare/start 次数为零；第二项启动失败保留所有已预留映像，整个集合失败，本次开机再调用 boot 返回 AlreadyAttempted。空集合启动成功；health 聚合所有已启动 App，但 10/30/40 秒持续监督和重启裁决尚待接入。
 
@@ -52,7 +52,7 @@ App 条目严格按 app_id ASCII 字节排序，ID 唯一。所有字符串含 N
 输入 JSON 只接受 sequence/apps；每项含 package、order、tcp、udp、tasks、pages、requires。包路径相对 JSON 文件；requires 将目标 app_id 映射到其 APX 内容摘要。包内身份/预算从实际包读取并完整校验，输出使用排他创建，拒绝覆盖已有 Manifest。输入 App 列表顺序不影响输出字节。
 
 ```
-python3 -B tooling/scripts/app-manifest.py --config release.json --output release.amf3
+python3 -B tooling/scripts/app-manifest.py --config release.json --output release.amf
 python3 -B tooling/scripts/test-app-manifest.py --out build/app-install/d2-manifest --package build/app-install/d1-11/app.apx --tool-prefix build/s1/toolchains/xpack-riscv-none-elf-gcc-12.5.0-1/bin/riscv-none-elf-
 ```
 
@@ -72,7 +72,7 @@ Manifest Entry 现可直接构造 `Ap01NativeAppPlatform` 上下文，条目按�
 
 生产 `native_platform` 现构造 `Ap01NativeAppFileBoot`，使用以下平台专属命名空间：
 
-- Manifest：`/resource/app-store/current.amf3`。
+- Manifest：`/resource/app-store/current.amf`。
 - 包：`/resource/app-store/packages/<64位小写APX内容摘要>.apx`。这里是 APX 头中 192..223 字节的内容摘要，不是整个包文件 SHA256。
 - App 数据根仍为 `/resource/apps/<id>`，codex_status 保持 `/resource/codex-status`，不得与包存储混用。
 
@@ -80,7 +80,7 @@ Manifest Entry 现可直接构造 `Ap01NativeAppPlatform` 上下文，条目按�
 
 暂存上限 4 MiB，构造时在 runtime Manifest 预算之外增加到 resident RAM 保留额，防止只计算运行映像而遗漏峰值缓存；Manifest 固定缓冲区与对象开销包含于平台 resident 保留额。该限额为非实机配置，不是硬件可用容量声明。未来若实测预算不足，应改成分阶段工作线程加载，不得直接取消暂存扣账。
 
-`app_set_files` 可接收调用者选定的预期 Manifest 摘要；当前 hook 使用文件自身的校验摘要作为固定引导，未实现日志授权选择。包数据 schema 固定为 1；D3 接入持久数据版本之前，不支持自动迁移。文件加载期间包写权限仍关闭。工作线程暂存测试并不能证明 RTOS 原厂 I/O 耗时、cache 或硬件看门狗。
+`app_set_files` 可接收调用者选定的预期 Manifest 摘要；当前 hook 使用文件自身的校验摘要作为固定引导，未实现日志授权选择。文件加载期间包写权限仍关闭。工作线程暂存测试并不能证明 RTOS 原厂 I/O 耗时、cache 或硬件看门狗。
 
 ## 集合健康观察
 

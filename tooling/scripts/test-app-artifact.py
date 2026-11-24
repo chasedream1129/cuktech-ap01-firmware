@@ -55,7 +55,7 @@ for name,at,fmt,value in (
     try:pic.extract(path,allow_differences=True)
     except ValueError:rejected.append(name)
     else:raise AssertionError('Accepted '+name)
-binary=a.out.resolve()/'test-app_package'
+binary=a.out.resolve()/'test-app-package'
 sources=[native.MODULES/n for n in ('app_package.cpp','native_sha256.cpp','test_app_package.cpp')]
 subprocess.run(['clang++','-std=c++17','-Wall','-Wextra','-Werror','-g','-fsanitize=address,undefined',
                 *map(str,sources),'-o',str(binary)],check=True)

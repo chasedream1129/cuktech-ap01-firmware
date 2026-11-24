@@ -10,7 +10,7 @@ class Ap01SetDownload {
     bool uncertain=false;
 public:
     Ap01SetDownload(const Ap01VfsOps &v,Ap01SetJournal &j,const Ap01Manifest &m):io(v),journal(j),manifest(m){}
-    Ap01SetDownloadResult ready(const uint8_t transaction[16],unsigned index,uint32_t dataVersion);
+    Ap01SetDownloadResult ready(const uint8_t transaction[16],unsigned index);
     // After Unknown reconstruct only after journal.load and revalidate Manifest.
     Ap01SetDownloadResult chunk(const uint8_t transaction[16],unsigned index,uint32_t offset,const uint8_t *,uint32_t size);
 };

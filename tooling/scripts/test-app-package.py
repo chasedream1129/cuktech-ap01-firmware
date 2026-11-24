@@ -18,7 +18,7 @@ def main():
     out = args.out.resolve()
     if not out.is_dir(): p.error('Precreate output directory')
     root = Path(__file__).resolve().parents[1] / 'firmware-modules'
-    binary = out / 'test-app_package'
+    binary = out / 'test-app-package'
     sources = [root / name for name in ('app_package.cpp', 'native_sha256.cpp', 'test_app_package.cpp')]
     subprocess.run(['clang++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-g',
                     '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
@@ -33,8 +33,7 @@ def main():
     image = bytes(48)
     config = dict(app_id='golden.app', version='1.0.0', text_bytes=16, ro_offset=16, ro_bytes=16,
                   data_offset=32, data_bytes=16, bss_bytes=16, heap_bytes=128, stack_bytes=256,
-                  entries=[0, 2, 4], data_read_min=1, data_read_max=3,
-                  data_write_version=2, required_services=1, fixups=[[16, 0], [32, 0]])
+                  entries=[0, 2, 4], required_services=1, fixups=[[16, 0], [32, 0]])
     golden = app_package.package(image, config)
     assert golden[:4] == b'APX\0'
     spec = importlib.util.spec_from_file_location('manifest', Path(__file__).with_name('app-manifest.py'))
@@ -51,7 +50,7 @@ def main():
     bad_configs = [dict(text_bytes=0), dict(ro_offset=15), dict(ro_bytes=17),
                    dict(data_offset=16), dict(data_bytes=15), dict(bss_bytes=0xffffffff),
                    dict(entries=[1, 2, 4]), dict(entries=[16, 2, 4]),
-                   dict(stack_bytes=240), dict(stack_bytes=257), dict(data_read_min=3),
+                   dict(stack_bytes=240), dict(stack_bytes=257),
                    dict(fixups=[[0, 0]]), dict(fixups=[[16, 64]]),
                    dict(fixups=[[32, 0], [16, 0]]), dict(fixups=[[16, 0], [16, 0]])]
     for change in bad_configs:
@@ -64,11 +63,9 @@ def main():
             raise AssertionError(('accepted invalid manifest', change))
     path = out / 'golden.apx';path.write_bytes(golden)
     subprocess.run([str(binary), '--package', str(path)], check=True)
-    direct_config = dict(config, abi_major=3, entries=[0, 2, 4])
-    direct = app_package.package(image, direct_config)
-    direct_path = out / 'golden.apx';direct_path.write_bytes(direct)
-    subprocess.run([str(binary), '--package', str(direct_path)], check=True)
-    for change in (dict(abi_major=2), dict(abi_major=4), dict(abi_major=True), dict(entries=[0, 2, 4, 0, 0])):
+    direct_config = dict(config, abi_version=3, entries=[0, 2, 4])
+    assert app_package.package(image, direct_config) == golden
+    for change in (dict(abi_version=2), dict(abi_version=4), dict(abi_version=True), dict(entries=[0, 2, 4, 0, 0])):
         try:
             app_package.package(image, dict(direct_config, **change))
         except ValueError:
@@ -80,7 +77,7 @@ def main():
               'writer_rejections': len(bad_configs),
               'golden_bytes': len(golden), 'golden_file_sha256': hashlib.sha256(golden).hexdigest(),
               'golden_content_sha256': golden[192:224].hex(), 'hardware_verified': False,
-              'direct_abi': {'major': 3, 'golden_file_sha256': hashlib.sha256(direct).hexdigest(),
+              'abi': {'version': 3,
                              'unsupported_abi_rejected': True, 'reserved_entries_rejected': True},
               'sources': {s.name: hashlib.sha256(s.read_bytes()).hexdigest() for s in sources}}
     if args.tool_prefix:

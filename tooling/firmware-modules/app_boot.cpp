@@ -4,8 +4,8 @@ using Result=Ap01BootResult;
 Result Ap01AppBoot::boot(const AppPackageReader &reader,const AppPackageLimits &limits,const uint8_t digest[32],
                          const Ap01PlatformApi &api,void *context){
     if(attempted)return Result::AlreadyAttempted;
-    if(!digest||!context||limits.abi_major!=3||api.abi_major!=3||api.struct_bytes<offsetof(Ap01PlatformApi,write_scope)||
-       api.reserved||!port.maintenance_ready||!port.reserve||!port.publish)return Result::Invalid;
+    if(!digest||!context||limits.abi_version!=3||api.abi_version!=3||api.struct_bytes!=sizeof(api)||
+       !port.maintenance_ready||!port.reserve||!port.publish)return Result::Invalid;
     if(!port.maintenance_ready(port.context))return Result::Waiting;
     attempted=true;
     auto available=limits;available.services&=api.capabilities;

@@ -19,18 +19,18 @@ subprocess.run(['clang','-std=c11','-g','-Wall','-Wextra','-Werror','-fsanitize=
                str(native.MODULES/'test_screen_host.c'),str(host),'-o',str(registry_test)],check=True)
 result+=subprocess.check_output([str(registry_test)],text=True,timeout=30)
 sources.extend([native.MODULES/'screen_host.c',native.MODULES/'test_screen_host.c'])
-io_test=a.out.resolve()/'test-native-io-0041'
+io_test=a.out.resolve()/'test-native-io'
 subprocess.run(['clang++','-std=c++17','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',
                str(native.MODULES/'test_native_io.cpp'),'-o',str(io_test)],check=True)
 result+=subprocess.check_output([str(io_test)],text=True,timeout=30)
 sources.extend(native.MODULES/n for n in ('test_native_io.cpp','native_io.cpp','native_io.h'))
-http_test=a.out.resolve()/'test-native-http-workspace-0041'
+http_test=a.out.resolve()/'test-native-http-workspace'
 http_sources=[native.MODULES/n for n in ('test_native_http_workspace.cpp','native_http_transport.cpp')]
 subprocess.run(['clang++','-std=c++17','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',
                *map(str,http_sources),'-o',str(http_test)],check=True)
 result+=subprocess.check_output([str(http_test)],text=True,timeout=30)
 sources.extend(http_sources+[native.MODULES/'native_http_transport.h'])
-json_test=a.out.resolve()/'test-native-json-reply-0041'
+json_test=a.out.resolve()/'test-native-json-reply'
 subprocess.run(['clang++','-std=c++17','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',
                '-DARDUINOJSON_ENABLE_ARDUINO_STRING=1','-DARDUINOJSON_ENABLE_STD_STRING=0',
                '-DARDUINOJSON_ENABLE_STD_STREAM=0','-I'+str(native.MODULES),

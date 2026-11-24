@@ -13,8 +13,7 @@ extern "C" {
  * snapshot callable by the supervisor concurrently with App work.
  * A failed start may already have published callbacks: never free its image.
  */
-#define AP01_APP_ABI_MAJOR 3u
-#define AP01_APP_ABI_MINOR 0u
+#define AP01_APP_ABI_VERSION 3u
 enum {
     AP01_APP_OK = 0,
     AP01_APP_PENDING = 1,

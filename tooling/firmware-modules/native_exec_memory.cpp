@@ -3,7 +3,7 @@
 bool Ap01NativeExecMemory::reserve(void *p,const AppPackageView &v,Ap01BootMemory &out){
     auto &s=*(Ap01NativeExecMemory *)p;
     uint64_t bytes=uint64_t(v.image_bytes)+v.bss_bytes;
-    if(v.abi_major!=3||!bytes||bytes+15>s.limit-s.used||s.count==8||!s.allocate||!s.release)return false;
+    if(v.abi_version!=3||!bytes||bytes+15>s.limit-s.used||s.count==8||!s.allocate||!s.release)return false;
     uint32_t charged=uint32_t(bytes)+15;
     void *raw=s.allocate(charged);if(!raw)return false;
     uintptr_t address=uintptr_t(raw);
@@ -16,7 +16,7 @@ bool Ap01NativeExecMemory::reserve(void *p,const AppPackageView &v,Ap01BootMemor
 }
 bool Ap01NativeExecMemory::publish(void *p,const Ap01BootMemory &m,const AppPackageView &v,Ap01AppEntries &out){
     auto &s=*(Ap01NativeExecMemory *)p;
-    if(v.abi_major!=3||uintptr_t(m.bytes)!=m.base||!v.text_bytes||v.text_bytes>v.image_bytes||
+    if(v.abi_version!=3||uintptr_t(m.bytes)!=m.base||!v.text_bytes||v.text_bytes>v.image_bytes||
        uint64_t(v.image_bytes)+v.bss_bytes!=m.capacity)return false;
     for(unsigned i=0;i<3;++i)if((v.entries[i]&1)||uint64_t(v.entries[i])+2>v.text_bytes)return false;
     for(unsigned i=0;i<s.count;++i){auto &image=s.images[i];

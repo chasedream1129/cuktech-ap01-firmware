@@ -41,14 +41,14 @@ AppPackageError appPackageValidate(const AppPackageReader &r,const AppPackageLim
     if(r.size>limit.package_bytes) return AppPackageError::Budget;
     uint8_t h[APP_PACKAGE_HEADER];
     if(!read(r,0,h,sizeof(h))) return AppPackageError::Read;
-    if(memcmp(h,"APX\0",4)||u32(h+4)!=2||u32(h+8)!=APP_PACKAGE_HEADER||u32(h+12)!=r.size)
+    if(memcmp(h,"APX\0",4)||u32(h+4)!=1||u32(h+8)!=APP_PACKAGE_HEADER||u32(h+12)!=r.size)
         return AppPackageError::Header;
     for(unsigned i=224;i<APP_PACKAGE_HEADER;++i) if(h[i]) return AppPackageError::Header;
     if(u32(h+16)!=APP_PACKAGE_TARGET_AP01||u32(h+20)!=APP_PACKAGE_ISA_RV32IMAFC_ILP32F) return AppPackageError::Target;
-    if(limit.abi_major!=APP_PACKAGE_ABI_MAJOR||
-       u32(h+24)!=limit.abi_major||u32(h+28)!=0) return AppPackageError::Abi;
+    if(limit.abi_version!=APP_PACKAGE_ABI_VERSION||
+       u32(h+24)!=limit.abi_version||u32(h+28)!=0) return AppPackageError::Abi;
     AppPackageView v{};
-    v.abi_major=limit.abi_major;
+    v.abi_version=limit.abi_version;
     v.required_services=uint64_t(u32(h+32))|uint64_t(u32(h+36))<<32;
     if(v.required_services & ~limit.services) return AppPackageError::Services;
     v.image_bytes=u32(h+44); v.text_bytes=u32(h+52);
@@ -70,10 +70,7 @@ AppPackageError appPackageValidate(const AppPackageReader &r,const AppPackageLim
     if(!identifier(h+128)||!identifier(h+160)) return AppPackageError::Identity;
     memcpy(v.app_id,h+128,32);memcpy(v.version,h+160,32);memcpy(v.digest,h+192,32);
     if(limit.app_id && strcmp(limit.app_id,v.app_id)) return AppPackageError::Identity;
-    v.data_read_min=u32(h+116);v.data_read_max=u32(h+120);v.data_write_version=u32(h+124);
-    // First release cannot migrate persistent data while rollback remains possible.
-    if(v.data_read_min>limit.data_version||v.data_read_max<limit.data_version||
-       v.data_write_version!=limit.data_version) return AppPackageError::DataVersion;
+    if(u32(h+116)||u32(h+120)||u32(h+124))return AppPackageError::Header;
     for(unsigned i=0;i<APP_PACKAGE_ENTRY_COUNT;++i) {
         v.entries[i]=u32(h+88+4*i);
         if((v.entries[i]&1)||!inside(v.entries[i],2,0,v.text_bytes)) return AppPackageError::Entry;
@@ -138,7 +135,7 @@ const char *appPackageErrorName(AppPackageError error) {
     case AppPackageError::Header:return "header";case AppPackageError::Bounds:return "bounds";
     case AppPackageError::Target:return "target";case AppPackageError::Abi:return "abi";
     case AppPackageError::Services:return "services";case AppPackageError::Budget:return "budget";
-    case AppPackageError::Identity:return "identity";case AppPackageError::DataVersion:return "data_version";
+    case AppPackageError::Identity:return "identity";
     case AppPackageError::Entry:return "entry";case AppPackageError::Fixup:return "fixup";
     case AppPackageError::Integrity:return "integrity";case AppPackageError::Memory:return "memory";
     }

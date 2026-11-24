@@ -1,6 +1,6 @@
 # App 集合 HTTP v3 请求合同
 
-2026-11-04：请求解析器 `app_set_http.cpp` 已实现并测试；已绑定 0041 原生维护回调并完成离线链接，尚未在设备上验证。服务适配器已连接事务核心并通过宿主请求测试和 RV32 编译；当前响应提供事务阶段、偏移、错误和启动/健康快照，客户端仍待实现。旧 `/api/app/update/*` 不由新解析器自动解释为集合请求。
+2026-11-04：请求解析器 `app_set_http.cpp` 已实现并测试；已绑定 0041 原生维护回调并完成离线链接，尚未在设备上验证。服务适配器已连接事务核心并通过宿主请求测试和 RV32 编译；当前响应提供事务阶段、偏移、错误和启动/健康快照，客户端仍待实现。
 
 ## 路由与身份
 
@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | GET `/api/app/status` | 空 | 无事务要求，仍须设备码鉴权 |
 | GET `/api/app/update/result` | 空 | operation_id、device_mac |
-| POST `/api/app/update/begin` | ASB3 + 完整 AMF3 | operation_id、device_mac |
+| POST `/api/app/update/begin` | ASB + 完整 AMF | operation_id、device_mac |
 | PUT `/api/app/package/0/chunk` | 1–1024 B 原始包字节 | operation_id、device_mac、offset、sha256 |
 | POST `/api/app/package/0/ready` | 空 | operation_id、device_mac |
 | POST `/api/app/update/commit` | 空 | operation_id、device_mac |
@@ -20,24 +20,24 @@
 
 ## begin 二进制头
 
-恰为 64 B 头 + 原始 AMF3，不做 Base64/JSON 膨胀。总上限 3648 B，低于现有维护请求体上限 4096 B；保留传输层既有限额。
+恰为 64 B 头 + 原始 AMF，不做 Base64/JSON 膨胀。总上限 3648 B，低于现有维护请求体上限 4096 B；保留传输层既有限额。
 
 | 偏移 | 字节 | 含义 |
 | --- | --- | --- |
-| 0 | 4 | ASCII ASB3 |
+| 0 | 4 | ASCII ASB 后跟零字节 |
 | 4 | 2 | 小端头版本 1 |
 | 6 | 2 | 小端头长度 64 |
 | 8 | 32 | expected_current_manifest 内容摘要 |
 | 40 | 8 | 小端 expected_current_manifest 集合版本 |
-| 48 | 4 | 小端后续 AMF3 字节数，须恰等于正文长度减 64 |
+| 48 | 4 | 小端后续 AMF 字节数，须恰等于正文长度减 64 |
 | 52 | 12 | 全零保留 |
-| 64 | 64–3584 | 完整 AMF3，由事务核心解析/验证摘要、资源、依赖 |
+| 64 | 64–3584 | 完整 AMF，由事务核心解析/验证摘要、资源、依赖 |
 
 首次安装 expected 摘要全零、版本为 0；其他情况二者均非零。这里的版本是 Manifest 序号，不是上传进度频繁更新的日志序号。commit 绑定 begin 已冻结的事务身份与围栏，不允许临时改变候选集合。
 
 解析只验证请求边界并返回借用的正文视图，不分配大缓冲、不修改文件或日志。调用者必须检查解析成功，且不能在 HTTP handle 返回后保留正文指针。语法/摘要错误 400，未知路径 404，错误方法 405，正文超限 413。事务级 Conflict/Unknown/Busy 等响应映射尚待处理器实现，不将这些状态混为解析错误。
 
-验证包含合法 begin/chunk/ready，旧路径拒绝、字段保留位污染、MAC 不符、方法/索引错误、整数边界、零事务身份和块摘要不符；宿主 ASan/UBSan 与 RV32 编译通过。尚未进行客户端与真实 HTTP 服务器的完整 v3 往返验证。
+验证包含合法 begin/chunk/ready，旧路径拒绝、字段保留位污染、MAC 不符、方法/索引错误、整数边界、零事务身份和块摘要不符；宿主 ASan/UBSan 与 RV32 编译通过。尚未进行客户端与真实 HTTP 服务器的完整往返验证。
 
 ## 服务适配器验证（2026-11-04）
 
@@ -45,7 +45,7 @@
 
 `test-app-set-journal.py` 同时编译服务和文件预检器，以 ASan/UBSan 运行请求测试，并独立 RV32 编译服务。原生回调已绑定，但不代表设备 HTTP 安装或真实重启验证；事务范围自动清理已接入；完整错误映射尚待完善。
 
-原生安装服务在维护启动前注册回调，在 AUT3 读取和开机选择后发布实例；未就绪返回 503。服务与 journal 同驻启动 worker 生命周期，HTTP 及健康提交共用维护操作锁，响应结束后释放。App 路由先通过设备码鉴权；OTA/Wi-Fi busy 或维护固件事务活跃时，更新写操作返回 409，精确的 GET `/api/app/status` 与 GET `/api/app/update/result` 继续读取原事务。查询不执行维护 tick，仍持有短时操作锁以保护 journal/cache 重载；锁被占用时返回 409，客户端稍后重查，不能绕锁并发访问服务。健康快照查询保持既有无锁路径。现有跨 principal 检查保留，生产 principal 为维护入口注入的固定身份。
+原生安装服务在维护启动前注册回调，在 AUT 读取和开机选择后发布实例；未就绪返回 503。服务与 journal 同驻启动 worker 生命周期，HTTP 及健康提交共用维护操作锁，响应结束后释放。App 路由先通过设备码鉴权；OTA/Wi-Fi busy 或维护固件事务活跃时，更新写操作返回 409，精确的 GET `/api/app/status` 与 GET `/api/app/update/result` 继续读取原事务。查询不执行维护 tick，仍持有短时操作锁以保护 journal/cache 重载；锁被占用时返回 409，客户端稍后重查，不能绕锁并发访问服务。健康快照查询保持既有无锁路径。现有跨 principal 检查保留，生产 principal 为维护入口注入的固定身份。
 
 该接线尚未解决原厂 OTA 自发启动的竞态、事务长期预算协调、孤儿文件扫描，完整 HTTP 传输→服务链已在宿主验证，但尚未证明 HTTP→服务→重启整链在 RV32 执行。硬件可执行内存 backend 仍拒绝执行，候选镜像不是已部署固件。
 
@@ -69,20 +69,20 @@
 
 ### 客户端校验模块
 
-`tooling/scripts/app_set_client.py` 检查有界 AMF3 摘要、规范元数据、启动顺序/依赖和端口冲突，复用打包器核对 APX 与集合条目。未变更包可省略，但服务端 changed_mask 内所有包必须提供；实际资源预算仍由平台裁决。
+`tooling/scripts/app_set_client.py` 检查有界 AMF 摘要、规范元数据、启动顺序/依赖和端口冲突，复用打包器核对 APX 与集合条目。未变更包可省略，但服务端 changed_mask 内所有包必须提供；实际资源预算仍由平台裁决。
 
-成功核验要求候选身份正确、新的非零 boot_id、cleanup_pending=false，以及完整健康运行集合和逐 App 身份匹配。未采样、部分失败、原 boot 或待清理只能继续查询；身份不符拒绝。模块已接入 `app-set-client.py` 上传/持久回执循环，旧单包客户端不能直接调用 v3。
+成功核验要求候选身份正确、新的非零 boot_id、cleanup_pending=false，以及完整健康运行集合和逐 App 身份匹配。未采样、部分失败、原 boot 或待清理只能继续查询；身份不符拒绝。模块已接入 `app-set-client.py` 上传/持久回执循环。
 
 离线验证：
 ```sh
-python3 -B tooling/scripts/test-app-set-client.py --manifest build/app-install/d2-resume-set/set.amf3 --package build/app-install/d2-business-resume-01/app.apx --package build/app-install/d2-peer-beats-02/app.apx
+python3 -B tooling/scripts/test-app-set-client.py --manifest build/app-install/d2-resume-set/set.amf --package build/app-install/d2-business-resume-01/app.apx --package build/app-install/d2-peer-beats-02/app.apx
 ```
 覆盖真实双包、单更/批更掩码、453 项无效输入拒绝及重启/运行集合确认，不连接设备。
 
 ### v3 CLI（离线流程验证完成，未操作设备）
 
 ```sh
-python3 -B tooling/scripts/app-set-client.py --host DEVICE:18080 --mac AABBCCDDEEFF --code-file /path/to/menu-code --manifest /path/to/full-set.amf3 --package /path/to/changed-a.apx --package /path/to/changed-b.apx --receipt /path/to/operation.json
+python3 -B tooling/scripts/app-set-client.py --host DEVICE:18080 --mac AABBCCDDEEFF --code-file /path/to/menu-code --manifest /path/to/full-set.amf --package /path/to/changed-a.apx --package /path/to/changed-b.apx --receipt /path/to/operation.json
 ```
 
 完整集合 Manifest 必须包含未变更 App；`--package` 可重复，单更只需提供变更包。首次修改前以独占创建方式落盘事务 ID、原集合摘要/版本和原 boot；不保存设备码。恢复时沿用相同命令与回执，也可使用 `--action result` 或 `--action cancel`（这两项无需提供包/Manifest）。`--action status` 不需要回执。
@@ -93,7 +93,7 @@ python3 -B tooling/scripts/app-set-client.py --host DEVICE:18080 --mac AABBCCDDE
 
 ### CLI / C++ HTTP 交叉验证
 
-`test-app-set-client-http.py` 启动宿主测试二进制的 `--http-peer` 模式，以管道传递真实 HTTP 字节。对端执行生产 HTTP 解析/鉴权、事务服务、AUT3 选择器、包预检和清理器。四条连续事务覆盖首装、A 单更（B 不上传且运行摘要不变）、A+B 批更和候选失败整集回退；begin/chunk/commit/ready 分别丢一次回复。前三次各模拟一次重启，失败事务模拟试运行及回退两次重启，核对 boot_id 12/13/14/16 和回退全部 App 身份。
+`test-app-set-client-http.py` 启动宿主测试二进制的 `--http-peer` 模式，以管道传递真实 HTTP 字节。对端执行生产 HTTP 解析/鉴权、事务服务、AUT 选择器、包预检和清理器。四条连续事务覆盖首装、A 单更（B 不上传且运行摘要不变）、A+B 批更和候选失败整集回退；begin/chunk/commit/ready 分别丢一次回复。前三次各模拟一次重启，失败事务模拟试运行及回退两次重启，核对 boot_id 12/13/14/16 和回退全部 App 身份。
 
 报告 `build/app-install/set-client-http-report.json` 保留结果及宿主二进制 SHA256。此对端使用内存 VFS、注入连续健康和模拟 CPU 重启，不执行 App 指令，不调用设备；TCP/urllib 通道另见下节，仍不得当作 RV32 或掉电耐久验收。
 

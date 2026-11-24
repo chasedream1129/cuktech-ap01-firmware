@@ -61,7 +61,7 @@ typedef struct Ap01Ui {
 #define AP01_CAP_BINDING UINT64_C(64)
 #define AP01_CODEX_CAPS UINT64_C(127)
 
-/* ABI 3.0 frozen RV32 layout; append-only compatible minor revisions. The platform reserves budgets before publishing this table.
+/* The platform reserves budgets before publishing this table.
  * One immutable table/context per loaded image, lifetime until reboot.
  * allocate/reallocate/release are thread-safe quota wrappers; never UI-wait.
  * task_start is worker-only execution of entry, not an inline call.
@@ -69,7 +69,7 @@ typedef struct Ap01Ui {
  * format uses the frozen RV32 ILP32F varargs ABI and standard snprintf result.
  */
 struct Ap01PlatformApi {
-    uint32_t abi_major,abi_minor,struct_bytes,reserved;
+    uint32_t abi_version,struct_bytes;
     uint64_t capabilities,boot_id;
     const char *private_root;
     const char *platform_build,*app_digest;
@@ -91,22 +91,13 @@ struct Ap01PlatformApi {
     Ap01VfsOps files;
     Ap01NetworkOps network;
     Ap01Ui ui;
-    uint32_t reserved_0_padding; /* Preserve the old RV32 tail padding. */
-    /* ABI 3.1 append-only. Worker-only, synchronous, non-nested callback.
+    /* Worker-only, synchronous, non-nested callback.
      * PENDING means callback was not called and *result is unchanged. OK means
      * it ran; *result is its return value, not necessarily business success.
-     * No exceptions, asynchronous work, or waiting for another writer inside.
-     * Require abi_minor>=1 and struct_bytes through this member before use. */
+     * No exceptions, asynchronous work, or waiting for another writer inside. */
     int32_t (*write_scope)(void *,int32_t (*callback)(void *),void *,int32_t *result);
 };
 
-static inline int32_t ap01WriteScope(const Ap01PlatformApi *api,void *context,
-        int32_t (*callback)(void *),void *argument,int32_t *result){
-    if(!api||api->abi_major!=3||api->abi_minor<1||
-       api->struct_bytes<offsetof(Ap01PlatformApi,write_scope)+sizeof(api->write_scope)||
-       !api->write_scope)return AP01_APP_UNSUPPORTED;
-    return api->write_scope(context,callback,argument,result);
-}
 
 #ifdef __cplusplus
 }
@@ -117,8 +108,7 @@ static inline int32_t ap01WriteScope(const Ap01PlatformApi *api,void *context,
 #else
 #define AP01_ABI_ASSERT _Static_assert
 #endif
-AP01_ABI_ASSERT(offsetof(Ap01PlatformApi,write_scope)==296,"ABI 3.0 prefix unchanged");
-AP01_ABI_ASSERT(sizeof(Ap01PlatformApi)==304,"ABI 3.1 platform layout");
+AP01_ABI_ASSERT(sizeof(Ap01PlatformApi)==288,"platform layout");
 AP01_ABI_ASSERT(sizeof(Ap01Ui)==100,"ABI 3 UI layout");
 AP01_ABI_ASSERT(sizeof(Ap01AppBinding)==16,"ABI 3 binding layout");
 AP01_ABI_ASSERT(sizeof(Ap01AppHttpRequest)==48,"ABI 3 HTTP layout");

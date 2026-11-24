@@ -46,9 +46,9 @@ static int32_t health(void *){return AP01_APP_OK;}
 struct Store {
     std::vector<uint8_t> packages[2],images[2];
     unsigned opens=0,closes=0,reserves=0,publishes=0;
-    static bool open(void *p,const Ap01ManifestEntry &entry,AppPackageReader &out,uint32_t &version){
+    static bool open(void *p,const Ap01ManifestEntry &entry,AppPackageReader &out){
         auto &s=*(Store *)p;unsigned i=!strcmp(entry.id,"z_probe");
-        out=reader(s.packages[i]);version=1;++s.opens;return true;
+        out=reader(s.packages[i]);++s.opens;return true;
     }
     static void close(void *p,AppPackageReader &r){++((Store *)p)->closes;r={};}
     static bool reserve(void *p,const AppPackageView &view,Ap01BootMemory &out){
@@ -121,7 +121,7 @@ static uintptr_t execAddress=0;static unsigned execAllocations=0,execReleases=0;
 static void *fakeExecAllocate(size_t){++execAllocations;return (void *)execAddress;}
 static void fakeExecRelease(void *){++execReleases;}
 static void executableMemory(){
-    AppPackageView view{};view.abi_major=3;view.image_bytes=64;view.text_bytes=32;view.bss_bytes=32;
+    AppPackageView view{};view.abi_version=3;view.image_bytes=64;view.text_bytes=32;view.bss_bytes=32;
     Ap01NativeExecMemory memory(222,fakeExecAllocate,fakeExecRelease);auto port=memory.port();
     Ap01BootMemory out{};
     for(uintptr_t address:{uintptr_t(0),uintptr_t(0x6302f270),uintptr_t(0xa83fffc0),uintptr_t(0xa8400000)}){
@@ -135,7 +135,7 @@ static void executableMemory(){
     unsigned calls=execAllocations;assert(!port.reserve(port.context,view,out)&&execAllocations==calls);
     Ap01NativeExecMemory other(4096,fakeExecAllocate,fakeExecRelease);auto p=other.port();
     view.bss_bytes=UINT32_MAX;assert(!p.reserve(p.context,view,out));view.bss_bytes=32;
-    view.abi_major=2;assert(!p.reserve(p.context,view,out));view.abi_major=3;
+    view.abi_version=2;assert(!p.reserve(p.context,view,out));view.abi_version=3;
     for(unsigned i=0;i<8;++i){execAddress=0xa8010000+256*i;assert(p.reserve(p.context,view,out));}
     assert(!p.reserve(p.context,view,out));
     Ap01AppEntries entries{};assert(!p.publish(p.context,first,view,entries));
@@ -173,31 +173,27 @@ int main(int argc,char **argv){
         assert(instances[0].api->ui.host==instances[1].api->ui.host);
         assert(set.writes(true));
         auto &instance=instances[0];auto *api=instance.api;
-        assert(api->abi_minor==1&&api->struct_bytes==sizeof(*api));
+        assert(api->abi_version==AP01_APP_ABI_VERSION&&api->struct_bytes==sizeof(*api));
         int32_t scopeResult=123;
         auto mutation=[](void *p)->int32_t{
             auto &s=*(Instance *)p;std::string path=std::string(s.api->private_root)+"/scope";
             auto &f=s.api->files;assert(f.mkdir(f.context,path.c_str())==0);
             int32_t nested=99;
-            assert(ap01WriteScope(s.api,s.context,[](void *)->int32_t{assert(false);return 0;},
+            assert(s.api->write_scope(s.context,[](void *)->int32_t{assert(false);return 0;},
                 nullptr,&nested)==AP01_APP_PENDING&&nested==99);
             ap01Model.threadIdentity=2;assert(f.mkdir(f.context,path.c_str())<0);
             ap01Model.threadIdentity=1;return -7;
         };
         ap01Model.allowMkdir=true;unsigned mkdirBefore=ap01Model.mkdirCalls;
         ap01Model.busy=true;
-        assert(ap01WriteScope(api,instance.context,mutation,&instance,&scopeResult)==AP01_APP_PENDING);
+        assert(api->write_scope(instance.context,mutation,&instance,&scopeResult)==AP01_APP_PENDING);
         assert(scopeResult==123&&ap01Model.mkdirCalls==mkdirBefore);
         ap01Model.busy=false;ap01Model.threadIdentity=0;
-        assert(ap01WriteScope(api,instance.context,mutation,&instance,&scopeResult)==AP01_APP_PENDING&&scopeResult==123);
+        assert(api->write_scope(instance.context,mutation,&instance,&scopeResult)==AP01_APP_PENDING&&scopeResult==123);
         ap01Model.threadIdentity=1;
-        assert(ap01WriteScope(api,instance.context,mutation,&instance,&scopeResult)==AP01_APP_OK);
+        assert(api->write_scope(instance.context,mutation,&instance,&scopeResult)==AP01_APP_OK);
         assert(scopeResult==-7&&ap01Model.mkdirCalls==mkdirBefore+1);
-        auto oldApi=*api;oldApi.abi_minor=0;
-        assert(ap01WriteScope(&oldApi,instance.context,mutation,&instance,&scopeResult)==AP01_APP_UNSUPPORTED);
-        oldApi.abi_minor=1;oldApi.struct_bytes=offsetof(Ap01PlatformApi,write_scope);
-        assert(ap01WriteScope(&oldApi,instance.context,mutation,&instance,&scopeResult)==AP01_APP_UNSUPPORTED);
-        assert(ap01WriteScope(api,instance.context,nullptr,nullptr,&scopeResult)==AP01_APP_INVALID);
+        assert(api->write_scope(instance.context,nullptr,nullptr,&scopeResult)==AP01_APP_INVALID);
         ap01Model.allowMkdir=false;
         auto &coordinated=set.shared().transactionGate();
         assert(coordinated.enter());coordinated.leave();
@@ -222,7 +218,7 @@ int main(int argc,char **argv){
     for(unsigned fault=0;fault<15;++fault){
         ap01Model={};starts=0;mode=0;instances[0]=Instance{};instances[1]=Instance{};
         Store backend;Disk disk;disk.scenario=fault;if(fault==12)mode=3;
-        disk.files["/resource/app-store/current.amf3"]=manifest;disk.add(real);disk.add(peer);
+        disk.files["/resource/app-store/current.amf"]=manifest;disk.add(real);disk.add(peer);
         if(fault>=13){
             auto files=disk.files;
             for(const auto &item:files)if(item.first.size()>4&&item.first.substr(item.first.size()-4)==".apx"){
@@ -230,22 +226,22 @@ int main(int argc,char **argv){
                 disk.files[item.first+"2"]=item.second;disk.files.erase(item.first);
             }
         }
-        if(fault==1)disk.files.erase("/resource/app-store/current.amf3");
+        if(fault==1)disk.files.erase("/resource/app-store/current.amf");
         if(fault==2)for(auto it=disk.files.begin();it!=disk.files.end();++it)if(it->second==peer){disk.files.erase(it);break;}
         if(fault==3)for(auto &item:disk.files)if(item.second==peer)item.second.back()^=1;
-        if(fault==11)disk.files["/resource/app-store/current.amf3"].resize(63);
+        if(fault==11)disk.files["/resource/app-store/current.amf"].resize(63);
         auto budget=limits;if(fault==10)budget.ram_bytes=100;
         Ap01BootPort port=fault==9?Ap01BootPort{}:Ap01BootPort{&backend,nullptr,Store::reserve,Store::publish};
         Ap01NativeAppFileBoot boot(29,disk.io(),port,budget,fault==7?1:1u<<22);
         assert(boot.set().shared().bindWindow((void *)1,ap01ModelStock));
-        assert(!boot.stage("/resource/app-store/current.amf3")&&!disk.opens);
+        assert(!boot.stage("/resource/app-store/current.amf")&&!disk.opens);
         assert(boot.set().shared().startMaintenance());
         uint8_t expected[32];memcpy(expected,manifest.data()+32,32);if(fault==8)expected[0]^=1;
         assert(!boot.runtime().attempted&&!boot.runtime().manifest);
-        bool staged=boot.stage("/resource/app-store/current.amf3",expected);
+        bool staged=boot.stage("/resource/app-store/current.amf",expected);
         assert(!starts&&!backend.reserves&&disk.opens==disk.closes&&!disk.current);
-        assert(staged==(fault==0||fault==4||fault==9||fault==12||fault>=13));
-        assert(!boot.stage("/resource/app-store/current.amf3",expected));
+        assert(staged==(fault==0||fault==4||fault==9||fault==12));
+        assert(!boot.stage("/resource/app-store/current.amf",expected));
         disk.worker=false;disk.files.clear(); // UI must only read the immutable snapshot.
         Ap01NativeAppShared::poll(&boot.set().shared());
         if(staged&&fault!=9&&fault!=12){
@@ -276,7 +272,7 @@ int main(int argc,char **argv){
         Store backend;Disk disk;disk.add(real);disk.add(peer);
         std::string path="/resource/app-store/manifests/";const char *hex="0123456789abcdef";
         for(unsigned i=32;i<64;++i){path+=hex[manifest[i]>>4];path+=hex[manifest[i]&15];}
-        if(fault!=3)disk.files[path+".amf3"]=manifest;
+        if(fault!=3)disk.files[path+".amf"]=manifest;
         Ap01SetRecord record{};record.sequence=1;record.phase=fault==4?Ap01SetPhase::Succeeded:Ap01SetPhase::SwitchPending;
         for(unsigned i=0;i<8;++i)record.newVersion|=uint64_t(manifest[16+i])<<(i*8);
         if(fault==2)++record.newVersion;

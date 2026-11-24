@@ -5,8 +5,8 @@
 #include <time.h>
 namespace {const Ap01PlatformApi *api;void *context;}
 extern "C" int ap01BindRuntime(const Ap01PlatformApi *p,void *c){
-    if(api||!p||!c||p->abi_major!=3||p->abi_minor<1||
-       p->struct_bytes<offsetof(Ap01PlatformApi,write_scope)+sizeof(p->write_scope)||!p->write_scope||p->reserved||
+    if(api||!p||!c||p->abi_version!=3||
+       p->struct_bytes!=sizeof(*p)||!p->write_scope||
        (p->capabilities&AP01_CODEX_CAPS)!=AP01_CODEX_CAPS||!p->private_root||
        !p->platform_build||!p->app_digest||!p->rom_bytes||
        !p->boot_id||!p->now_ms||!p->pause_ms||!p->random||!p->mac||!p->utc_seconds||
@@ -19,8 +19,6 @@ extern "C" int ap01BindRuntime(const Ap01PlatformApi *p,void *c){
        !u.window||!u.lvgl||!u.screens||!u.attach||!u.current||!u.retire||!u.poll||!u.blocked||
        !u.cancel||!u.button||!u.rotate||!u.short_press||!u.active||!u.visible||!u.awake||!u.idle||
        !u.overlay||!u.activity||!u.wake||!u.event_code||!u.event_key||!u.event_context||!u.event_target)return -1;
-    if(u.lvgl->abi_version!=1||u.lvgl->struct_bytes<sizeof(*u.lvgl)||
-       u.screens->abi_version!=1||u.screens->struct_bytes<sizeof(*u.screens))return -1;
     const auto &l=*u.lvgl;const auto &h=*u.screens;
     if(!u.window->win||!u.window->stock||!l.obj_create||!l.obj_delete||!l.obj_size||!l.obj_align||
        !l.obj_hide||!l.label||!l.i4_present||!l.i4_retire||!l.on_draw||!l.label_text||

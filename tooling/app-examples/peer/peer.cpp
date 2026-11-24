@@ -26,7 +26,7 @@ static void *worker(void *p){
     for(;;){s.lastBeat.store(uint32_t(s.api->now_ms(s.context)),std::memory_order_release);s.beats.fetch_add(1,std::memory_order_release);s.api->pause_ms(s.context,10);}
 }
 extern "C" int32_t ap01_app_start(const Ap01PlatformApi *api,void *context,void **out){
-    if(!api||api->abi_major!=3||api->struct_bytes<sizeof(*api)||!out)return AP01_APP_INVALID;
+    if(!api||api->abi_version!=3||api->struct_bytes<sizeof(*api)||!out)return AP01_APP_INVALID;
     void *memory=api->allocate(context,sizeof(Peer));if(!memory)return AP01_APP_FAILED;
     auto *s=new(memory) Peer(api,context);*out=s;
     if(attach(*s)||api->task_start(context,"peer",worker,2048,s))return AP01_APP_FAILED;

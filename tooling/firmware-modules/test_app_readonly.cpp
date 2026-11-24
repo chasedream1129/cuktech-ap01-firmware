@@ -169,14 +169,14 @@ static void scopedHttp(Ap01Application &app,Ap01Business &business,bool &occupie
     unsigned pairedWrites=mutations;app.processConfirmation(120311);assert(mutations==pairedWrites);
     puts("concurrent pairing: blocked worker save excludes UI, duplicate worker, principal and cancellation; completes once after release");
     puts("pair confirmation: UI never writes; stale/cancelled/expired approvals rejected; worker Busy retries commit once");
-    uint8_t session[16]={1};uint64_t number=0;std::string nonce;
+    uint8_t session[16]={1};uint64_t number=0;
     auto send=[&](unsigned op,const char *path,const std::string &payload,const char *id="",const char *offset=""){
         CompactFrameHeader h;h.op=op;h.requestNo=++number;h.payloadLen=payload.size();memcpy(h.session,session,16);
         uint8_t header[48];assert(compactFrameEncode(h,header));
         std::string wire((const char *)header,48);wire+=payload;
         Ap01HttpRequest request{};request.method="POST";request.path=path;request.token=token;request.deviceToken=token;
         request.contentType="application/vnd.codex-status.frame";request.body=(const uint8_t *)wire.data();request.length=wire.size();
-        request.nonce=nonce.c_str();request.requestId=id;request.offset=offset;
+        request.requestId=id;request.offset=offset;
         unsigned before=mutations;occupied=true;
         auto reply=app.businessHttp(request,130400+number);
         if(op!=1){
@@ -200,7 +200,7 @@ static void scopedHttp(Ap01Application &app,Ap01Business &business,bool &occupie
     };
     auto status=send(1,"/api/status","{}");
     LocalJsonAllocator allocator;JsonDocument doc(&allocator);assert(!deserializeJson(doc,status.c_str()));
-    nonce=doc["session_nonce"].as<const char *>();
+    assert(!strcmp(doc["device_mac"] | "", "AABBCCDDEEFF"));
     send(4,"/claim",R"({"device_mac":"AABBCCDDEEFF","bridge_id":"bridge-test"})");
     char crc[9];snprintf(crc,sizeof(crc),"%08x",v2Crc32((const uint8_t *)bundle.data(),bundle.size()));
     std::string envelope=std::string(R"({"bridge_id":"bridge-test","device_mac":"AABBCCDDEEFF","request_id":"scope-bundle","length":)")+std::to_string(bundle.size())+",\"content_crc\":\""+crc+"\"}";
@@ -322,14 +322,14 @@ int main(int argc,char **argv){
         directFiles=&files;
         puts("scoped admission: busy leaves real business untouched; retry restores Bundle and write permission (host thread identity)");
         struct Admission {Ap01PlatformApi api{};Ap01AppFiles *files;unsigned calls=0;} admission{{},&scoped};
-        admission.api.abi_major=3;admission.api.abi_minor=1;admission.api.struct_bytes=sizeof(admission.api);
+        admission.api.abi_version=3;admission.api.struct_bytes=sizeof(admission.api);
         admission.api.write_scope=[](void *p,int32_t (*callback)(void *),void *argument,int32_t *result)->int32_t{
             auto &a=*(Admission *)p;++a.calls;
             return a.files->writeScope(callback,argument,*result)?AP01_APP_OK:AP01_APP_PENDING;
         };
         Ap01BusinessPort resumePort{&admission,present,nullptr,nullptr,
             [](void *p,int32_t (*callback)(void *),void *argument,int32_t *result)->int32_t{
-                auto &a=*(Admission *)p;return ap01WriteScope(&a.api,p,callback,argument,result);
+                auto &a=*(Admission *)p;return a.api.write_scope(p,callback,argument,result);
             }};
         Ap01Business integrated(coordinatedFs,resumePort,7);assert(integrated.begin(214,true));
         unsigned unchanged=mutations;occupied=true;

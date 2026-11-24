@@ -1,14 +1,14 @@
-# App 平台 C ABI 3.1
+# App 平台 C ABI
 
-当前基础平台为原厂 **1.0.2_0055**，修改版为 **0.1.3**，独立 App 使用 ABI 3，平台函数表为 3.1。Release 中的 `ap01-0055-app-platform-0.1.3.bin` 提供 App 加载能力，`ap01-0055-base-0.1.3.bin` 不加载 App；构建见 [README](../README.md)，发布见 [版本发布](releasing.md)。
+本文描述当前源码的 App 平台表。使用同一套 SDK 构建 0055 平台和独立 App，构建入口见 [README](../README.md)。
 
 权威声明为 `tooling/firmware-modules/app_abi.h`、`app_platform_api.h` 及其引用的公开 C 结构。目标 RV32IMAFC、little-endian、ILP32F；指针/int/size_t 为 32 位，变参遵循同一 ABI。不传 C++ 私有对象、String、异常、STL 或 TLS。
 
 ## 版本与生命周期
 
-平台表头为 `abi_major=3, abi_minor=1, struct_bytes=304, reserved=0`；`write_scope` 指针位于偏移 296。能力位 core/files/network/memory/UI/tasks/binding 分别为 1/2/4/8/16/32/64；App 所需能力由包和清单声明，`codex_status` 需要全部 127。必需函数或嵌套表缺失则启动拒绝。只允许尾部追加兼容 minor，改变已有布局/语义须换 major。RV32 编译断言：UI 100 B、binding 16 B、HTTP 请求 48 B、文件表 52 B、网络表 36 B；LVGL/host 表版本均为 1。
+RV32 平台表头为 `abi_version=3, struct_bytes=288`。能力位 core/files/network/memory/UI/tasks/binding 分别为 1/2/4/8/16/32/64；App 所需能力由包和清单声明，`codex_status` 需要全部 127。必需函数或嵌套表缺失则启动拒绝。RV32 编译断言：UI 100 B、binding 16 B、HTTP 请求 48 B、文件表 52 B、网络表 36 B。
 
-`write_scope(context, callback, argument, result)` 为 worker 上的同步写操作准入。INVALID 表示缺失 callback/result，UNSUPPORTED 表示无文件能力，PENDING 表示没有执行回调且 result 不变；OK 只表示执行完成，业务成败取决于 result 中的回调返回值。回调不得抛异常、异步继续、嵌套 scope 或等待另一个写者。同线程 VFS 调用借用整段租约，其他线程不能借用；撤权等待已准入操作完成。调用方通过 `ap01WriteScope` 或 `ap01RuntimeWriteScope` 检查 major=3、minor>=1、字段覆盖长度及非空入口；不满足要求时返回 UNSUPPORTED，不越界读取。
+`write_scope(context, callback, argument, result)` 为 worker 上的同步写操作准入。INVALID 表示缺失 callback/result，UNSUPPORTED 表示无文件能力，PENDING 表示没有执行回调且 result 不变；OK 只表示执行完成，业务成败取决于 result 中的回调返回值。回调不得抛异常、异步继续、嵌套 scope 或等待另一个写者。同线程 VFS 调用借用整段租约，其他线程不能借用；撤权等待已准入操作完成。运行时绑定完整平台表后，调用方直接通过 `api->write_scope` 执行回调。
 
 平台传入每 App 独立、不可替换的 table/context，保留至重启；文件/网络子表有自己的 context，调用时不得混用。平台先监听维护端口、预留映像及 App 预算，再校验/复制/修正包、发布缓存、调用 start。start 发布的 instance、注册回调与代码在失败后也必须保留，不在线释放或再次 start。入口为 start、event、health；不提供 prepare_stop/stop。
 
@@ -34,7 +34,7 @@
 
 ## 集合启动与执行内存
 
-平台根据 journal 选择 `/resource/app-store/manifests/<content-digest>.amf3`，核对清单身份、版本、包摘要和预算后启动集合。文件读取在 worker 执行，App start/event/health 由 UI 执行器调度。无可启动集合时保留维护服务。
+平台根据 journal 选择 `/resource/app-store/manifests/<content-digest>.amf`，核对清单身份、版本、包摘要和预算后启动集合。文件读取在 worker 执行，App start/event/health 由 UI 执行器调度。无可启动集合时保留维护服务。
 
 执行内存后端按 16 字节对齐分配映像，仅接受 `0xa8000000` 至 `0xa8400000` 范围内的分配结果，检查容量和入口后同步数据与指令缓存。已发布的代码保留至重启，不支持在线卸载。
 

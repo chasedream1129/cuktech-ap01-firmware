@@ -1,15 +1,15 @@
-# AUT3 集合事务日志
+# AUT 集合事务日志
 
-2026-11-04：D3 日志编码与存储层已实现，开机选择器已实现并验证，生产文件启动组合、下载续传、连续健康观察与重启安排尚未接入。AUT3 引用完整 [AMF3 集合](app-manifest.md)，不复用 AUT2 的单包含义。CRC 只检查存储损坏，不提供授权或包真实性证明。
+2026-11-04：D3 日志编码与存储层已实现，开机选择器已实现并验证，生产文件启动组合、下载续传、连续健康观察与重启安排尚未接入。AUT 引用完整 [AMF 集合](app-manifest.md)。CRC 只检查存储损坏，不提供授权或包真实性证明。
 
 ## 字节合同
 
-两个文件 `/resource/app-store/update.0`、`update.1` 各恰为 320 字节，所有整数小端；禁止直接保存 C++ struct。未列出的字节必须全零。记录文件格式版本为 2，与 AUT3 中的协议代号分开。
+两个文件 `/resource/app-store/update.0`、`update.1` 各恰为 320 字节，所有整数小端；禁止直接保存 C++ struct。未列出的字节必须全零。记录文件格式版本为 1。
 
 | 偏移 | 长度 | 含义 |
 | --- | --- | --- |
-| 0 | 4 | ASCII AUT3 |
-| 4 / 8 / 12 | 各 4 | 格式版本 2 / 长度 320 / 阶段 |
+| 0 | 4 | ASCII AUT 后跟零字节 |
+| 4 / 8 / 12 | 各 4 | 格式版本 1 / 长度 320 / 阶段 |
 | 16 | 8 | 非零日志序号，每次持久写入加一，禁止回绕 |
 | 24 / 32 | 各 8 | 旧 / 候选集合版本序号 |
 | 40 / 48 | 各 8 | trial / rollback 消耗时的 boot_id |
@@ -24,7 +24,7 @@
 | 268 | 32 | 按候选 ID 索引排列的 8 个 uint32 已确认接收偏移 |
 | 316 | 4 | 前 316 字节的 CRC32 |
 
-旧集合版本为 0 且摘要全零只表示初始未安装；候选版本非零且大于旧版本，摘要非零且不同于旧摘要。非零版本的空 AMF3 同样是合法集合。changed_mask 按候选 Manifest 的 ID 排序索引标记新增/改包，ready_mask 是其子集；删除条目不占包位，因此纯删除允许两个 mask 和 changed_bytes 都为零。复用包仍须通过完整集合预检。存储层只验证位图、字节总量下界与阶段一致性，安装服务必须对照两个真实 Manifest 验证变化集合及精确字节总量。
+旧集合版本为 0 且摘要全零只表示初始未安装；候选版本非零且大于旧版本，摘要非零且不同于旧摘要。非零版本的空 AMF 同样是合法集合。changed_mask 按候选 Manifest 的 ID 排序索引标记新增/改包，ready_mask 是其子集；删除条目不占包位，因此纯删除允许两个 mask 和 changed_bytes 都为零。复用包仍须通过完整集合预检。存储层只验证位图、字节总量下界与阶段一致性，安装服务必须对照两个真实 Manifest 验证变化集合及精确字节总量。
 
 ## 阶段与围栏
 
@@ -40,9 +40,8 @@ trial/rollback 次数分别只允许在进入相应 Started 时从 0 增到 1，
 
 单一平台事务 worker 独占写入。VFS write 必须包含同步；写交替槽后检查 close，再重新打开、核对长度、逐字节读回并检查 close。任何失败返回 Unknown；禁止后续 save，current() 返回空，必须重新 load 解决不确定性。不能凭写入返回值、旧内存记录或客户端丢 ACK 推断成功。
 
-读取时两文件均不存在才是 Empty。截断/坏 CRC 可用另一个有效槽恢复；存在性、打开、长度查询、读取或关闭的 I/O 错误不冒充不存在。两个有效槽必须相同序号且字节一致，或序号相邻且阶段转换合法；相同序号内容不同、序号跳跃、非法转换、设备 MAC 不同都拒绝。未知 AUT3 格式版本明确 Unsupported，不能退回较旧记录猜测。
+读取时两文件均不存在才是 Empty。截断/坏 CRC 可用另一个有效槽恢复；存在性、打开、长度查询、读取或关闭的 I/O 错误不冒充不存在。两个有效槽必须相同序号且字节一致，或序号相邻且阶段转换合法；相同序号内容不同、序号跳跃、非法转换、设备 MAC 不同都拒绝。格式错误的槽按损坏处理，两个槽均无效时返回 Corrupt。
 
-旧路径 `/resource/codex-status/app-update.0|1` 存在时返回 Legacy，不自动迁移或删除。新路径中读到完整 AUT2 标识同样 Legacy；其他错误长度拒绝或按坏槽恢复。维护/救援通道必须保留，由上层公开错误，而非继续安装。
 
 ## 验证与边界
 
@@ -51,7 +50,7 @@ trial/rollback 次数分别只允许在进入相应 Started 时从 0 增到 1，
 ```sh
 python3 -B tooling/scripts/test-app-set-journal.py --out build/app-install \
   --package build/app-install/d2-business-resume-01/app.apx \
-  --manifest build/app-install/d2-resume-set/set.amf3 \
+  --manifest build/app-install/d2-resume-set/set.amf \
   --peer build/app-install/d2-peer-beats-02/app.apx \
   --tool-prefix build/s1/toolchains/xpack-riscv-none-elf-gcc-12.5.0-1/bin/riscv-none-elf-
 ```
@@ -73,7 +72,7 @@ python3 -B tooling/scripts/test-app-set-journal.py --out build/app-install \
 
 ## 真实文件暂存接入
 
-`Ap01NativeAppFileBoot::stageSelected(selector)` 已连接选择器与真实 AMF3/APX 预检。Manifest 路径由摘要确定为 `/resource/app-store/manifests/<64 位十六进制内容摘要>.amf3`；同时验证文件内摘要及集合 sequence，不接受摘要正确但日志版本错误的候选。包仍使用既定按内容摘要命名的路径。
+`Ap01NativeAppFileBoot::stageSelected(selector)` 已连接选择器与真实 AMF/APX 预检。Manifest 路径由摘要确定为 `/resource/app-store/manifests/<64 位十六进制内容摘要>.amf`；同时验证文件内摘要及集合 sequence，不接受摘要正确但日志版本错误的候选。包仍使用既定按内容摘要命名的路径。
 
 预检在 worker 私有暂存中完成；selector 的持久消耗成功返回后，才通过 release 发布给 UI。Unknown/Maintenance 会丢弃暂存，不留可执行入口；首次安装回退到版本 0 的空集合不读文件、不执行 App。候选预检失败允许重新暂存完整旧集合，因为尚未发布或执行任何代码。原固定路径 `stage()` 保留用于 D2 引导和模型，原生 hook 尚未切到事务入口。
 
@@ -97,7 +96,7 @@ python3 -B tooling/scripts/test-app-set-journal.py --out build/app-install \
 
 ## 原生入口接入（2026-11-04）
 
-上述“原生 hook 尚未接入”记录由本节接续：原生 `start` worker 在维护监听就绪后读取 Wi-Fi MAC，load AUT3，构造该 boot 的 selector，调用 stageSelected，并每 100 ms 处理 healthSelected 和重启派发。原本的固定 `/current.amf3` 不再作为生产引导来源；空日志或损坏/旧格式保持维护，不猜测现有包。MAC 获取/解析失败也不加载。独立监督线程继续运行。
+上述“原生 hook 尚未接入”记录由本节接续：原生 `start` worker 在维护监听就绪后读取 Wi-Fi MAC，load AUT，构造该 boot 的 selector，调用 stageSelected，并每 100 ms 处理 healthSelected 和重启派发。原本的固定 `/current.amf` 不再作为生产引导来源；空日志或损坏/旧格式保持维护，不猜测现有包。MAC 获取/解析失败也不加载。独立监督线程继续运行。
 
 派发回调已绑定既有 `ap01_native::reboot()`；失败锁存可从维护状态读取。journal_result 与 journal_phase 用一个原子字发布，读取者不会拼出跨时刻的阶段/错误组合。状态是诊断摘要，完整安装事务回执仍待 D4。
 
@@ -105,13 +104,13 @@ python3 -B tooling/scripts/test-app-set-journal.py --out build/app-install \
 
 ## 真实 RV32 执行证据
 
-`d3-journal-run01` 在 james.local Docker 两基址通过：预置 SwitchPending → 实际 AUT3 消耗 trial → 按摘要暂存/加载两个真实 App → 连续健康 → Succeeded 写入/读回 → 业务 worker 观察许可并初始化一次。三线程冻结检查后撤销写门。详见 [QEMU 记录](../project-workflow/ap01-app-update/s1-qemu-james.md)。未执行真实 CPU 重启或 Flash 掉电，未实现上传/commit；不能以此勾选整个 D3/D4。
+`d3-journal-run01` 在 james.local Docker 两基址通过：预置 SwitchPending → 实际 AUT 消耗 trial → 按摘要暂存/加载两个真实 App → 连续健康 → Succeeded 写入/读回 → 业务 worker 观察许可并初始化一次。三线程冻结检查后撤销写门。详见 [QEMU 记录](../project-workflow/ap01-app-update/s1-qemu-james.md)。未执行真实 CPU 重启或 Flash 掉电，未实现上传/commit；不能以此勾选整个 D3/D4。
 
-## 多包续传进度（格式版本 2）
+## 多包续传进度
 
-原 320 B 记录的保留区加入 8 个独立 received 偏移，记录长度不变。每个偏移仅对应 changed_mask 中的候选条目；其他条目必须零，总接收量不超过 changed_bytes，同事务只能增加、离开 Receiving 后冻结。新事务从全零偏移开始。未部署的 AUT3 格式 1 草稿返回 Unsupported，不能把旧保留区自动当作已验证进度；以前的 QEMU/候选记录仅证明当时的格式 1 链路。
+原 320 B 记录的保留区加入 8 个独立 received 偏移，记录长度不变。每个偏移仅对应 changed_mask 中的候选条目；其他条目必须零，总接收量不超过 changed_bytes，同事务只能增加、离开 Receiving 后冻结。新事务从全零偏移开始。
 
-`Ap01SetDownload` 使用已验证且已持久发布的候选 Manifest，将 index、总长度、事务 ID 与 AUT3 摘要/序号核对。每块 1–1024 B，严格顺序；已确认范围内的重复块逐字节比较，不跨过已确认边界。暂存文件为 `/resource/app-store/incoming/<transaction 32hex>-<index>.part`，不得由调用者提供路径。
+`Ap01SetDownload` 使用已验证且已持久发布的候选 Manifest，将 index、总长度、事务 ID 与 AUT 摘要/序号核对。每块 1–1024 B，严格顺序；已确认范围内的重复块逐字节比较，不跨过已确认边界。暂存文件为 `/resource/app-store/incoming/<transaction 32hex>-<index>.part`，不得由调用者提供路径。
 
 append 前读取真实大小并比较未确认尾部，拒绝不同内容或超界；写入（含零长度重新同步）和 close 成功后，重新打开校验长度/字节，再持久更新该包偏移。潜在写入后的任何失败冻结下载器为 Unknown；须先 journal.load、重新验证 Manifest，再重建下载器继续。没有未知文件截断/删除。目录创建、空间预留、授权在 begin 层完成，当前还未接入；完整 APX 校验、发布、Ready 位也尚未实现。
 
@@ -119,7 +118,7 @@ append 前读取真实大小并比较未确认尾部，拒绝不同内容或超�
 
 ## APX 发布与单包 Ready
 
-`ready(transaction,index,dataVersion)` 已实现：校验暂存文件的完整 APX、精确包长度及 Manifest 全部包字段；复用 `ap01CheckManifestPackage`，与开机全集合预检同规则。rename 到 `/resource/app-store/packages/<content-digest>.apx` 后重新打开并完整校验，再保存 received/ready_mask。只改该包位，不自行将全集合阶段推进为 Ready；全集合/复用包预检仍属于 commit 前置。
+`ready(transaction,index)` 已实现：校验暂存文件的完整 APX、精确包长度及 Manifest 全部包字段；复用 `ap01CheckManifestPackage`，与开机全集合预检同规则。rename 到 `/resource/app-store/packages/<content-digest>.apx` 后重新打开并完整校验，再保存 received/ready_mask。只改该包位，不自行将全集合阶段推进为 Ready；全集合/复用包预检仍属于 commit 前置。
 
 若目标已存在，验证其内容后复用，不覆盖、不删坏目标；可恢复 rename 已成功但 ACK 丢失或 ready_mask 尚未写入的情况。潜在变更后失败一律 Unknown 并冻结当前下载器；重新 load 日志后可重新校验目标并补 Ready 位。完成 Ready 的包不再接受 chunk 修改；其余包仍可接收。未引用 incoming 文件的清理由后续 GC 负责，当前不提前删除。
 
@@ -147,7 +146,7 @@ append 前读取真实大小并比较未确认尾部，拒绝不同内容或超�
 
 ## Manifest 持久发布与 begin 写入（2026-11-04）
 
-`ap01PublishManifest` 先解析/验证 AMF3，再按其内容摘要生成 `.part` 和 `.amf3` 文件名。已存在临时文件仅在其全部字节与不可变输入前缀一致时续写，不截断未知文件；分块写入、同步和关闭后完整读回比较，再 rename，最后再次完整读回。已存在最终文件只允许逐字节一致复用，不覆盖坏目标。任何可能变更后的错误返回 Unknown。调用者不得在 Unknown 时创建引用它的日志。
+`ap01PublishManifest` 先解析/验证 AMF，再按其内容摘要生成 `.part` 和 `.amf` 文件名。已存在临时文件仅在其全部字节与不可变输入前缀一致时续写，不截断未知文件；分块写入、同步和关闭后完整读回比较，再 rename，最后再次完整读回。已存在最终文件只允许逐字节一致复用，不覆盖坏目标。任何可能变更后的错误返回 Unknown。调用者不得在 Unknown 时创建引用它的日志。
 
 `ap01BeginSet` 已将上述发布接入：解析旧/候选集合，规划/核对重放，查询 `/resource` 空间并扣维护预留，准备 app-store/manifests/packages/incoming 目录，发布旧/候选 Manifest，最后保存 Receiving。Replay 不重新查空间、不写文件、不清空进度。旧集合对象在堆上按需分配，避免把两份大 Manifest 放入原生 worker 栈。
 
@@ -183,6 +182,6 @@ Succeeded 保留候选集合，回退成功/取消保留旧集合；按包摘要
 
 `test-app-set-journal.py` 新增四条组合路径，每条先从空日志实际 begin/双包上传/发布/commit 完成首装，再做单更 A 或批更 A+B，分别成功确认或试运行中断后整集回退。直接调用生产 begin/download/commit/journal/selector/cleanup，持久文件通过同一故障 Disk 保存；commit 重试不增序号，正常每次只派发一次重启请求，重新 load 日志模拟下一 boot 的裁决。
 
-输入为真实业务和 peer APX；第二版本保留代码负载，仅修改包版本字段后重新计算 APX 摘要，并更新 AMF3 版本/包摘要/依赖摘要与整体摘要。验证的是实际格式校验和事务组合，不是新版业务行为。单更 A 明确检查 B 摘要、文件字节及零上传偏移不变；回退选择整个旧 Manifest，清理后保留集合完整预检通过，淘汰 A 文件不存在。两包未齐 Ready 时 commit 拒绝。
+输入为真实业务和 peer APX；第二版本保留代码负载，仅修改包版本字段后重新计算 APX 摘要，并更新 AMF 版本/包摘要/依赖摘要与整体摘要。验证的是实际格式校验和事务组合，不是新版业务行为。单更 A 明确检查 B 摘要、文件字节及零上传偏移不变；回退选择整个旧 Manifest，清理后保留集合完整预检通过，淘汰 A 文件不存在。两包未齐 Ready 时 commit 拒绝。
 
 累计 91452 项断言、ASan/UBSan/RV32 通过，报告包含业务包/peer/Manifest 输入 SHA256。此为宿主事务重建，不执行 App 指令、完整 ROM 或 CPU reboot；HTTP、原生维护锁/服务接入、孤儿扫描和 Bridge 仍不由这些测试证明。

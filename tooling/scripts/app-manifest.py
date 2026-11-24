@@ -1,4 +1,4 @@
-"""Build canonical AMF3 full-set manifests from independently built ABI 3 packages.
+"""Build canonical AMF full-set manifests from independently built ABI 3 packages.
 
 Input JSON: {sequence, apps:[{package, order, tcp, udp, tasks, pages,
 requires:{app_id: APX_content_sha256}}]}. Paths resolve relative to the JSON.
@@ -24,17 +24,13 @@ def package_info(blob):
     u = lambda at: struct.unpack_from('<I', blob, at)[0]
     if u(24) != 3 or u(44) > len(blob)-256 or 256+u(44)+u(112)*8 != len(blob):
         raise ValueError('ABI 3 and exact package bounds required')
-    config = dict(abi_major=3, app_id=blob[128:160].split(b'\0')[0].decode('ascii'),
+    config = dict(abi_version=3, app_id=blob[128:160].split(b'\0')[0].decode('ascii'),
         version=blob[160:192].split(b'\0')[0].decode('ascii'), text_bytes=u(52),
         ro_offset=u(56), ro_bytes=u(60), data_offset=u(64), data_bytes=u(68),
         bss_bytes=u(72), heap_bytes=u(80), stack_bytes=u(84), entries=[u(at) for at in (88,92,96)],
-        data_read_min=u(116), data_read_max=u(120), data_write_version=u(124),
         required_services=struct.unpack_from('<Q',blob,32)[0],
         fixups=[list(struct.unpack_from('<II',blob,at)) for at in range(256+u(44),len(blob),8)])
-    canonical = bytearray(app_package.package(blob[256:256+u(44)],config))
-    canonical[:4] = blob[:4]
-    canonical[192:224] = bytes(32)
-    canonical[192:224] = hashlib.sha256(canonical).digest()
+    canonical = app_package.package(blob[256:256+u(44)],config)
     if canonical != blob:
         raise ValueError('Package integrity or canonical encoding mismatch')
     return config
@@ -63,8 +59,8 @@ def manifest(config, root):
     for index,(_,item,blob,info) in enumerate(apps):
         b=bytearray(160);b[:96]=blob[128:224]
         values=[len(blob),len(blob)-256-len(info['fixups'])*8+info['bss_bytes'],
-                info['heap_bytes'],info['stack_bytes'],info['data_read_min'],info['data_read_max'],info['data_write_version']]
-        struct.pack_into('<7IQ5HHI',b,96,*values,info['required_services'],
+                info['heap_bytes'],info['stack_bytes']]
+        struct.pack_into('<4I12xQ5HHI',b,96,*values,info['required_services'],
             integer(item['tcp'],65535),integer(item['udp'],65535),integer(item['order'],7),
             integer(item['tasks'],4),integer(item['pages'],32),0,3)
         if item['tasks']*256>info['stack_bytes']:raise ValueError('Task stack budget')
@@ -77,7 +73,7 @@ def manifest(config, root):
                 raise ValueError('Dependency identity/order mismatch')
             dependencies.append((index,n,expected))
     dependencies.sort();body=entries+b''.join(struct.pack('<HHI',i,j,0)+d for i,j,d in dependencies)
-    h=bytearray(64);h[:4]=b'AMF3'
+    h=bytearray(64);h[:4]=b'AMF\0'
     struct.pack_into('<HHIHHQH',h,4,1,64,64+len(body),len(apps),160,sequence,len(dependencies))
     result=h+body;result[32:64]=hashlib.sha256(result).digest();return bytes(result)
 

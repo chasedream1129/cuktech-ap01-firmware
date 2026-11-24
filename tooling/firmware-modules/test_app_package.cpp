@@ -25,14 +25,14 @@ static void seal(std::vector<uint8_t> &p) {
 }
 static std::vector<uint8_t> fixture() {
     std::vector<uint8_t> p(320);memcpy(p.data(),"APX\0",4);
-    const uint32_t words[]={2,256,320,1,1,3,0,1,0,256,48,0,16,16,16,32,16,16,16,128,256,
-                            0,2,4,0,0,304,2,1,3,2};
-    for(unsigned i=0;i<31;++i)put(p.data()+4+4*i,words[i]);
+    const uint32_t words[]={1,256,320,1,1,3,0,1,0,256,48,0,16,16,16,32,16,16,16,128,256,
+                            0,2,4,0,0,304,2};
+    for(unsigned i=0;i<sizeof(words)/sizeof(*words);++i)put(p.data()+4+4*i,words[i]);
     memcpy(p.data()+128,"test.app",9);memcpy(p.data()+160,"1.0.0",6);
     put(p.data()+288,48);put(p.data()+304,16);put(p.data()+308,0);put(p.data()+312,32);put(p.data()+316,48);
     seal(p);return p;
 }
-static AppPackageLimits limits() {return {4096,4096,1024,1024,2,1,"test.app"};}
+static AppPackageLimits limits() {return {4096,4096,1024,1024,1,"test.app"};}
 static void run() {
     Input input{fixture()};AppPackageView view{};auto l=limits();
     assert(appPackageValidate(input.reader(),l,view)==AppPackageError::Ok);
@@ -45,7 +45,7 @@ static void run() {
         for(unsigned i=64;i<80;++i)assert(memory[i]==0xa5);
     }
     const struct {unsigned offset;uint32_t value;AppPackageError error;} cases[]={
-        {0,0,AppPackageError::Header},{4,1,AppPackageError::Header},{8,112,AppPackageError::Header},
+        {0,0,AppPackageError::Header},{4,2,AppPackageError::Header},{8,112,AppPackageError::Header},
         {12,319,AppPackageError::Header},{16,99,AppPackageError::Target},{20,99,AppPackageError::Target},
         {24,99,AppPackageError::Abi},{28,1,AppPackageError::Abi},{32,2,AppPackageError::Services},
         {36,1,AppPackageError::Services},{40,252,AppPackageError::Bounds},{44,0xffffffff,AppPackageError::Bounds},
@@ -54,7 +54,7 @@ static void run() {
         {72,0xffffffff,AppPackageError::Bounds},{76,32,AppPackageError::Bounds},{80,4096,AppPackageError::Budget},
         {84,128,AppPackageError::Budget},{88,1,AppPackageError::Entry},{92,16,AppPackageError::Entry},
         {108,300,AppPackageError::Bounds},{112,0xffffffff,AppPackageError::Bounds},
-        {116,3,AppPackageError::DataVersion},{120,1,AppPackageError::DataVersion},{124,3,AppPackageError::DataVersion},
+        {116,3,AppPackageError::Header},{120,1,AppPackageError::Header},{124,3,AppPackageError::Header},
         {128,0,AppPackageError::Identity},{224,1,AppPackageError::Header},{304,0,AppPackageError::Fixup},
         {304,17,AppPackageError::Fixup},{308,64,AppPackageError::Fixup},{312,16,AppPackageError::Fixup},
         {316,0,AppPackageError::Fixup}};
@@ -90,7 +90,7 @@ static void run() {
     assert(appPackageLoad(input.reader(),l,memory,64,0x62fc0000,view)==AppPackageError::Abi);
     input.bytes=fixture();
     assert(appPackageLoad(input.reader(),l,memory,64,0x62fc0000,view)==AppPackageError::Ok);
-    assert(view.abi_major==3&&view.entries[2]==4);
+    assert(view.abi_version==3&&view.entries[2]==4);
     for(unsigned offset:{100u,104u}) {
         put(input.bytes.data()+offset,2);seal(input.bytes);
         memset(memory,0xa5,64);
@@ -98,7 +98,7 @@ static void run() {
         for(auto x:memory)assert(x==0xa5);
         put(input.bytes.data()+offset,0);seal(input.bytes);
     }
-    l.abi_major=99;assert(appPackageValidate(input.reader(),l,view)==AppPackageError::Abi);
+    l.abi_version=99;assert(appPackageValidate(input.reader(),l,view)==AppPackageError::Abi);
     puts("APP_PACKAGE: two load bases, 36 corrupt fields, every truncation, read faults, integrity and resource limits passed");
 }
 int main(int argc,char **argv) {
@@ -111,10 +111,8 @@ int main(int argc,char **argv) {
             for(auto c:a)printf("%02x",c);puts("");return 0;
         }
         bool app=!strcmp(argv[1],"--app");
-        bool direct=app||!strcmp(argv[1],"--package");
-        assert(direct||!strcmp(argv[1],"--package"));AppPackageView view{};auto l=limits();l.app_id=nullptr;l.services=UINT64_MAX;
-        if(direct)l.abi_major=APP_PACKAGE_DIRECT_ABI_MAJOR;
-        if(app)l={1u<<22,1u<<23,1u<<22,1u<<20,1,UINT64_MAX,"codex_status",APP_PACKAGE_DIRECT_ABI_MAJOR};
+        assert(app||!strcmp(argv[1],"--package"));AppPackageView view{};auto l=limits();l.app_id=nullptr;l.services=UINT64_MAX;
+        if(app)l={1u<<22,1u<<23,1u<<22,1u<<20,UINT64_MAX,"codex_status",APP_PACKAGE_ABI_VERSION};
         auto error=appPackageValidate(input.reader(),l,view);printf("%s\n",appPackageErrorName(error));
         if(app&&error==AppPackageError::Ok){
             for(uint32_t base:{0x62f00000u,0xa8000000u}){

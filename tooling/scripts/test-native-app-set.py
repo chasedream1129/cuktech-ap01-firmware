@@ -1,4 +1,4 @@
-"""Connect AMF3 and resident multi-App ownership using explicit host App substitutes."""
+"""Connect AMF and resident multi-App ownership using explicit host App substitutes."""
 import argparse, subprocess
 from pathlib import Path
 import native_build as native
@@ -17,7 +17,7 @@ subprocess.run(['clang','-std=c11','-g','-fsanitize=address,undefined','-c',str(
 binary=a.out.resolve()/'test-native-app-set'
 subprocess.run(['clang++','-std=c++17','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',
  *map(str,sources),str(host),'-o',str(binary)],check=True)
-result=subprocess.check_output([str(binary),str(a.out.resolve()/'two-apps.amf3'),str(a.package.resolve()),
+result=subprocess.check_output([str(binary),str(a.out.resolve()/'two-apps.amf'),str(a.package.resolve()),
  str(a.out.resolve()/'manifest-peer.apx')],text=True,timeout=30)
 for source in sources[:3]:
  subprocess.run([a.tool_prefix+'g++',*native.FLAGS,'-Wall','-Wextra','-Werror','-c',str(source),

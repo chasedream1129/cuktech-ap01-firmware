@@ -6,7 +6,6 @@ enum : uint32_t {AP01_MANIFEST_HEADER=64,AP01_MANIFEST_ENTRY=160,
 struct Ap01ManifestEntry {
     char id[32],version[32];uint8_t digest[32];
     uint32_t package_bytes,image_bytes,heap_bytes,stack_bytes;
-    uint32_t data_min,data_max,data_write;
     uint64_t capabilities;
     uint16_t tcp,udp,order,tasks,pages;
 };
@@ -28,9 +27,9 @@ Ap01ManifestError ap01ReadManifest(const AppPackageReader &,const Ap01ManifestLi
 // an immutable reader for the requested digest; close always follows a successful open.
 struct Ap01ManifestPackages {
     void *context;
-    bool (*open)(void *,const Ap01ManifestEntry &,AppPackageReader &,uint32_t &dataVersion);
+    bool (*open)(void *,const Ap01ManifestEntry &,AppPackageReader &);
     void (*close)(void *,AppPackageReader &);
 };
 Ap01ManifestError ap01CheckManifestPackages(const Ap01Manifest &,const Ap01ManifestPackages &);
 
-Ap01ManifestError ap01CheckManifestPackage(const Ap01ManifestEntry &,const AppPackageReader &,uint32_t dataVersion);
+Ap01ManifestError ap01CheckManifestPackage(const Ap01ManifestEntry &,const AppPackageReader & );

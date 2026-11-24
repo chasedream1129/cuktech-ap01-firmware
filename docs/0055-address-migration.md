@@ -36,7 +36,7 @@
 
 ## App 合同
 
-APP_PACKAGE 仍为容器版本 2、256 B 头、ABI major 3；平台继续提供 3.1 函数表。AMF3、AUT3、集合事务、包摘要和 BASE32 修正记录不变。APP_PACKAGE 的既有 target 值 1 保留，用于经过本次适配的共同平台合同；`APP_PACKAGE_TARGET_0041` 历史名字没有成为新包格式。ROM 自身身份则明确为 `cuktech-ap01-0055` / `1.0.2_0055`。
+APP_PACKAGE 仍为容器版本 2、256 B 头、ABI major 3；平台继续提供 3.1 函数表。AMF、AUT、集合事务、包摘要和 BASE32 修正记录不变。APP_PACKAGE 的既有 target 值 1 保留，用于经过本次适配的共同平台合同；`APP_PACKAGE_TARGET_0041` 历史名字没有成为新包格式。ROM 自身身份则明确为 `cuktech-ap01-0055` / `1.0.2_0055`。
 
 格式验证使用现有 `peer` 的真实 RV32 App：976 B，SHA256 `fb31b1f290baae3ff25585f924064f2f0e7941a1b31b95a0834e4cc7b8e0da89`，两次独立基址链接后归一映像相同，零未解析导入。这是离线包验证，没有在新版硬件执行 App。
 

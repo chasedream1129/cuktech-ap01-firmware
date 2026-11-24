@@ -11,7 +11,7 @@
 | `diagnostic-client.py` | 设备码认证的只读诊断 |
 | `download_official.py` | 官方查询下载，默认要求 0055，也可显式查询最新版本 |
 | `test-rom-target.py` / `test-native-rom.py` | 原件身份、补丁边界、地址覆盖和 ABI 指令核对 |
-| `test-app_package.py` | ABI 3 包校验、加载、损坏拒绝和 SHA256 |
+| `test-app-package.py` | ABI 3 包校验、加载、损坏拒绝和 SHA256 |
 | `test-native-app-platform.py` / `test-native-app-set.py` | 平台和集合的宿主验证 |
 | `test-platform-independence.py` | 无兄弟仓库的独立完整构建 |
 | `build-app-guest.py` / `test-app-abi-qemu.py` | 仅 ABI 3 的 QEMU 模型构建／执行 |

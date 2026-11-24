@@ -14,12 +14,12 @@ R Ap01AppSetBoot::boot(const AppPackageReader &reader,const uint8_t expected[32]
         const Ap01PlatformApi *api=nullptr;void *context=nullptr;
         if(!port.prepare(port.packages.context,entry,loaders[i],api,context)||!loaders[i]||!api||!context)return R::Prepare;
         for(uint32_t j=0;j<order;++j)if(loaders[manifest.order[j]]==loaders[i])return R::Prepare;
-        AppPackageReader package{};uint32_t version=0;
-        if(!port.packages.open(port.packages.context,entry,package,version))return R::Packages;
+        AppPackageReader package{};
+        if(!port.packages.open(port.packages.context,entry,package))return R::Packages;
         uint64_t memory=uint64_t(entry.image_bytes)+entry.heap_bytes+entry.stack_bytes;
         // Preflight already checked this sum fits APP_PACKAGE's uint32 limit.
         AppPackageLimits budget{entry.package_bytes,uint32_t(memory),entry.heap_bytes,entry.stack_bytes,
-                          version,entry.capabilities,entry.id,3};
+                          entry.capabilities,entry.id,3};
         auto result=loaders[i]->boot(package,budget,entry.digest,*api,context);
         port.packages.close(port.packages.context,package);
         if(result!=Ap01BootResult::Started)return R::Start;

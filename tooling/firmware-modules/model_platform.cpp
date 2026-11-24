@@ -146,7 +146,7 @@ Ap01VfsOps ap01RomVfs(){return {&ap01Model,prepare,open,close,read,write,seek,si
 Ap01AppNetworkPort ap01NativeAppNetworkPort(){return {&ap01Model,listen,accept,netClose,poll,receive,send};}
 void ap01ModelStock(void *){++ap01Model.stockEvents;}
 extern "C" {
-const ap01_lvgl_api ap01_lvgl={1,sizeof(ap01_lvgl_api),create,destroy,resize,align,hide,label,present,retire,onDraw,text,color,color,font};
+const ap01_lvgl_api ap01_lvgl={create,destroy,resize,align,hide,label,present,retire,onDraw,text,color,color,font};
 int ap01_window_bind(ap01_window *w){ap01Model.window=w;ap01Model.mountedPages=0;w->timer=w;w->event_root=w->win;return 1;}
 int ap01_window_mount(ap01_window *,ap01_screen_slot *slots,ap01_page *pages,unsigned count){
     for(unsigned i=0;i<count;++i){slots[i].root=&pages[i];slots[i].child=AP01_STOCK_SCREEN_COUNT+ap01Model.mountedPages+i;}

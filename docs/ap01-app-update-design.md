@@ -49,11 +49,11 @@ S1 硬件准入仍未通过：0041 可执行内存权限、容量、缓存/中�
 
 ### 4.2 版本化 C 平台 API
 
-目标采用带 abi_major、abi_minor、struct_bytes 和能力位的 C 函数指针表（暂名 Ap01PlatformApi；入口主版本已定为 3，平台函数表 3.0 已冻结），配合每 App 上下文。直接调用时钟、随机、文件、网络、任务、UI、日志与分配接口，不再要求 service/op/input/output 的统一报文封装。
+目标采用带 abi_version、struct_bytes 和能力位的 C 函数指针表（Ap01PlatformApi），配合每 App 上下文。直接调用时钟、随机、文件、网络、任务、UI、日志与分配接口，不再要求 service/op/input/output 的统一报文封装。
 
 接口约束：显式宽度类型、明确缓冲区长度/返回值/所有权、调用线程约束和阻塞期限；不得跨边界传 STL、异常或编译器私有对象。文件/UI 对象可用 opaque handle 或明确冻结的 C 结构，优先适配现有宿主接口，不把原厂内部结构全部暴露出去。表只允许兼容追加，缺少必需能力明确拒绝；不匹配精确固件 build。
 
-App 入口已固定为 start(api, app_context, out_instance)、event 与 health，详见 [ABI 3.0 合同](app-platform-api.md)。不再要求为更新实现 prepare_stop/stop；正常资源关闭仍由对应 API 提供。任务/UI 回调允许存活至本次启动结束。旧 ABI v2 五入口与通用 invoke 的包不得被静默解释为新合同；已实现 APP_PACKAGE 容器 2 / ABI 3 的 start/event/health 三入口编码，旧 ABI 2 入口执行器和服务接口已移除，加载器仅接受 ABI 3。详见 [D1 记录](../project-workflow/ap01-app-update/d1-direct-app.md)。
+App 入口已固定为 start(api, app_context, out_instance)、event 与 health，详见 [平台 ABI 合同](app-platform-api.md)。不再要求为更新实现 prepare_stop/stop；正常资源关闭仍由对应 API 提供。任务/UI 回调允许存活至本次启动结束。旧 ABI v2 五入口与通用 invoke 的包不得被静默解释为新合同；已实现 APX 容器格式 1 / ABI 3 的 start/event/health 三入口编码，旧 ABI 2 入口执行器和服务接口已移除，加载器仅接受 ABI 3。详见 [D1 记录](../project-workflow/ap01-app-update/d1-direct-app.md)。
 
 malloc/free 等可通过平台配额包装；保留平台维护内存和每 App/整机预算，不能裸透传导致业务耗尽维护资源。C++ new/delete 的本地薄适配和 libgcc 编译器辅助函数仍可能必要。格式化等优先复用平台实现，确需可变参数接口时固定 RV32 ABI 并验证；不为消除导入继续自研完整 libc。数学、GOT、虚表/数据指针和全局初始化逐项审计，不能由函数表替代最终链接证明。
 
@@ -61,7 +61,7 @@ malloc/free 等可通过平台配额包装；保留平台维护内存和每 App/
 
 APP_PACKAGE 继续作为单 App 扁平包容器，保留流式完整性校验、有界 BASE32 修正和包预算。现有 [APP_PACKAGE v2 规范](apx-package-format.md) 是旧 ABI 实现记录；新入口合同冻结后决定保持容器布局并变更 ABI 主版本，或升级容器格式。设备不解析通用 ELF。
 
-新增版本化 Manifest，表示一次开机要运行的完整集合。D2 已实现 [AMF3 编码/全包预检](app-manifest.md)，生产多槽接线尚待完成。逻辑字段至少包含格式/序号、条目数、按 app_id 排序的唯一条目、每项包摘要/长度/版本、启动顺序、ABI/数据兼容与资源声明；定义确定性编码及摘要覆盖，不哈希不规范 JSON。条目数量上限与总包/RAM/任务/端口预算由能力报告给出，不凭空承诺 4 或 8 个 App 能运行。
+新增版本化 Manifest，表示一次开机要运行的完整集合。D2 已实现 [AMF 编码/全包预检](app-manifest.md)，生产多槽接线尚待完成。逻辑字段至少包含格式/序号、条目数、按 app_id 排序的唯一条目、每项包摘要/长度/版本、启动顺序、ABI/数据兼容与资源声明；定义确定性编码及摘要覆盖，不哈希不规范 JSON。条目数量上限与总包/RAM/任务/端口预算由能力报告给出，不凭空承诺 4 或 8 个 App 能运行。
 
 更新请求给出 expected_current_manifest 和本批变化项。固件将变化项合入当前集合，生成完整候选 Manifest；未更新 App 保持原摘要。整套集合检查重复 ID、完整包、兼容合同和总资源上限。首期跨 App 持久共享数据不受支持，通信协议存在依赖时须声明可验证的版本约束；不能仅凭整批回退推断兼容。
 
@@ -83,7 +83,7 @@ APP_PACKAGE 继续作为单 App 扁平包容器，保留流式完整性校验、
 
 ### 6.1 事务存储与掉电
 
-复用 AUT2 的双记录、序号/CRC、同步读回、Unknown 状态处理和防循环思想，不能原样复用其单个 old/new digest 布局。新集合日志须引用旧/候选 Manifest 摘要、事务身份和阶段/启动次数；Manifest 持久完成先于引用它的日志，格式版本和旧记录处理显式定义。每包续传进度的持久格式单独冻结，不塞进无限增长的内存结构。
+集合日志使用双记录、序号、CRC 和同步读回。新集合日志须引用旧/候选 Manifest 摘要、事务身份和阶段/启动次数；Manifest 持久完成先于引用它的日志，格式版本和旧记录处理显式定义。每包续传进度的持久格式单独冻结，不塞进无限增长的内存结构。
 
 | 掉电位置 | 下一次启动 |
 | --- | --- |

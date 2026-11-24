@@ -211,5 +211,5 @@ void ap01_host_destroy(ap01_screen_host *h) {
     for(a=0;a<h->app_count;++a){ap01_host_retire(&h->apps[a]);h->apps[a].host=NULL;h->apps[a].count=0;}
     h->app_count=0;
 }
-const ap01_host_api ap01_screens={AP01_SCREEN_ABI,sizeof(ap01_host_api),
+const ap01_host_api ap01_screens={
     ap01_host_replace,ap01_host_find,ap01_host_switch,ap01_host_enter_ready,ap01_host_is_visible};

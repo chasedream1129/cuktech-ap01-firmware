@@ -19,7 +19,7 @@ static void exportResult(const CollectionModel &model,Ap01NativeAppFileBoot &boo
         memcpy(out+8+320*i,model.journalBytes[i],320);
     }
     // Test-only portable snapshot, captured at the same point as the journals.
-    out=(uint8_t *)0xa81ff300;memset(out,0,912);memcpy(out,"ARV3",4);
+    out=(uint8_t *)0xa81ff300;memset(out,0,912);memcpy(out,"ARV\0",4);
     auto put=[&](unsigned at,uint64_t value,unsigned n=4){for(unsigned i=0;i<n;++i)out[at+i]=uint8_t(value>>(8*i));};
     auto runtime=boot.runtime();const auto *m=runtime.manifest;
     put(4,1);put(8,bootId,8);put(16,m?m->sequence:0,8);put(24,m?m->count:0);
@@ -38,7 +38,7 @@ static int openFile(void *p,const char *path,unsigned flags){
     char manifestPath[112]="/resource/app-store/manifests/";const char *hex="0123456789abcdef";
     constexpr unsigned prefix=sizeof("/resource/app-store/manifests/")-1;
     for(unsigned i=0;i<32;++i){manifestPath[prefix+2*i]=hex[s.manifest.bytes[32+i]>>4];manifestPath[prefix+2*i+1]=hex[s.manifest.bytes[32+i]&15];}
-    memcpy(manifestPath+prefix+64,".amf3",6);
+    memcpy(manifestPath+prefix+64,".amf",sizeof(".amf"));
     if(!strcmp(path,"/resource/app-store/update.0"))chosen=&s.journals[0];
     else if(!strcmp(path,"/resource/app-store/update.1"))chosen=&s.journals[1];
     else if(!strcmp(path,manifestPath))chosen=&s.manifest;

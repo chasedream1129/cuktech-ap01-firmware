@@ -88,7 +88,6 @@ int ap01_host_is_visible(ap01_screen_app *,const char *id);
 void ap01_host_retire(ap01_screen_app *);
 void ap01_host_destroy(ap01_screen_host *);
 typedef struct ap01_host_api {
-    uint32_t abi_version,struct_bytes;
     int (*replace_screen_set)(ap01_screen_app *,uint32_t,const ap01_screen_desc *,unsigned);
     ap01_screen_slot *(*find_screen)(ap01_screen_app *,const char *);
     int (*request_switch_to)(ap01_screen_app *,const char *,unsigned,uint32_t);

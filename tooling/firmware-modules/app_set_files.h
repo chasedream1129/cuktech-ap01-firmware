@@ -17,7 +17,7 @@ class Ap01AppSetFiles {
     bool readFile(const char *,uint8_t *,uint32_t,uint32_t &,bool);
     static bool readManifest(void *,uint32_t,uint8_t *,uint32_t);
     static bool readPackage(void *,uint32_t,uint8_t *,uint32_t);
-    static bool open(void *,const Ap01ManifestEntry &,AppPackageReader &,uint32_t &);
+    static bool open(void *,const Ap01ManifestEntry &,AppPackageReader &);
     static void close(void *,AppPackageReader &);
 public:
     explicit Ap01AppSetFiles(const Ap01VfsOps &ops):io(ops){}

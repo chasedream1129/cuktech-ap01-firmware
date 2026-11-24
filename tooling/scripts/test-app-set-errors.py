@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as folder:
         rejects(lambda: client.check_response(status, dict(value, device_mac='112233445566'), mac), 'identity mismatch')
 
     # Initial status backoff must happen before a receipt or begin request exists.
-    empty = bytearray(64); empty[:4] = b'AMF3'
+    empty = bytearray(64); empty[:4] = b'AMF\0'
     struct.pack_into('<HHIHHQH', empty, 4, 1, 64, 64, 0, 160, 1, 0)
     empty[32:64] = hashlib.sha256(empty).digest()
     cli, wire, sleeps = installer([busy, (401, dict(error='device_code', stage='manual_auth'))])

@@ -57,7 +57,7 @@ Ap01NativeAppPlatform::Ap01NativeAppPlatform(uint64_t boot,const Ap01BootPort &b
     refreshWindow();
     const char *hex="0123456789abcdef";
     for(unsigned i=0;i<16;++i){uint8_t v=ap01_native_manifest[36+i];build[i*2]=hex[v>>4];build[i*2+1]=hex[v&15];}
-    api.abi_major=3;api.abi_minor=1;api.struct_bytes=sizeof(api);api.capabilities=validGrant?grant.capabilities:0;api.boot_id=boot;
+    api.abi_version=3;api.struct_bytes=sizeof(api);api.capabilities=validGrant?grant.capabilities:0;api.boot_id=boot;
     api.private_root=privateRoot;api.platform_build=build;api.app_digest=digest;
     const uint8_t *n=ap01_native_manifest+12;
     api.rom_bytes=uint32_t(n[0])|uint32_t(n[1])<<8|uint32_t(n[2])<<16|uint32_t(n[3])<<24;
@@ -171,7 +171,7 @@ bool Ap01NativeAppPlatform::readBootFile(void *p,uint32_t at,uint8_t *out,uint32
 bool Ap01NativeAppPlatform::stageFile(const char *path,const AppPackageLimits &limits){
     uint32_t empty=0;if(!bootRequest.compare_exchange_strong(empty,1,std::memory_order_acq_rel))return false;
     bootIo=ap01RomVfs();
-    if(path&&limits.abi_major==3&&bootIo.open&&bootIo.close&&bootIo.read&&bootIo.seek&&bootIo.size){
+    if(path&&limits.abi_version==3&&bootIo.open&&bootIo.close&&bootIo.read&&bootIo.seek&&bootIo.size){
         bootFd=bootIo.open(bootIo.context,path,0);
         if(bootFd>=0){
             int32_t bytes=bootIo.size(bootIo.context,bootFd);

@@ -1,4 +1,4 @@
-"""Fault-inject the AUT3 collection journal; storage durability is a port contract."""
+"""Fault-inject the AUT collection journal; storage durability is a port contract."""
 import argparse
 import hashlib
 import json

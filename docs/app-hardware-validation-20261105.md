@@ -1,5 +1,7 @@
 # 0041 独立 App 首次实机验证包
 
+本文保留当日验证所用的文件名、命令与格式。当前构建入口见 [仓库说明](../README.md)。
+
 2026-11-05。下文保留首次离线准备包及操作说明；最终已完成真实 App 首装、重启加载、健康确认及页面/旋钮实机验证。故障回退与批量更新仍未在实机演练。
 
 ## 最终首装验证结果
@@ -28,7 +30,7 @@
 |---|---|---|
 | `platform-0041.bin` | 不内置业务 App 的 0041 平台 ROM，AUT3 开机选择、ABI 3 C 表、生产 RAM 执行后端 | 6,933,864 B |
 | `platform-0041.manifest.json` | ROM 构建身份、加载配置及未验收标记 | 见文件 |
-| `app/codex_status.apx` | 真实业务 App，版本 d1.0；沿用已执行 QEMU 验证的包 | 205,360 B |
+| `app/codex_status.apx2` | 真实业务 App，版本 d1.0；沿用已执行 QEMU 验证的包 | 205,360 B |
 | `app/install.amf3`、`app/install.json` | 完整目标集合，仅 codex_status，无测试 peer；集合序号 1 | 224 B / 配置 |
 | `app/empty-recovery.amf3`、`app/empty-recovery.json` | 成功首装后主动停用 App 的空集合；序号 2 | 64 B / 配置 |
 | `SHA256SUMS`、`release.json` | 文件校验和、版本及来源 | 见文件 |
@@ -54,13 +56,13 @@ python3 -B tooling/scripts/test-firmware.py --manifest build/hardware-validation
 本包实际平台构建命令如下；复建须换全新的输出目录/文件，不能覆盖证据：
 
 ```sh
-python3 -B tooling/scripts/build-firmware.py --boot-app \
+python3 -B tooling/scripts/build-firmware.py --boot-app-v3 \
   --build-dir build/hardware-validation-20261105/platform-build \
   --output build/hardware-validation-20261105/platform-0041.bin \
   --tool-prefix build/s1/toolchains/xpack-riscv-none-elf-gcc-12.5.0-1/bin/riscv-none-elf-
 ```
 
-单 App 与空集合通过生产 `ap01ReadManifest`，真实包通过 `ap01CheckManifestPackage`，使用生产启动资源限额（含暂存扣账），宿主 ASan/UBSan 通过。此项未执行 App 指令；既有 QEMU 是双包集合证据，本次没有把单包实机或完整 ROM 启动标成通过。内存/cache、原厂启动、真实调度和恢复入口仍需硬件验证。
+单 App 与空集合通过生产 `ap01ReadManifestV3`，真实包通过 `ap01CheckManifestPackageV3`，使用生产启动资源限额（含暂存扣账），宿主 ASan/UBSan 通过。此项未执行 App 指令；既有 QEMU 是双包集合证据，本次没有把单包实机或完整 ROM 启动标成通过。内存/cache、原厂启动、真实调度和恢复入口仍需硬件验证。
 
 ## 一、刷入平台 ROM（待现场授权）
 
@@ -79,11 +81,11 @@ python3 -B tooling/scripts/build-firmware.py --boot-app \
 ```sh
 BUNDLE=build/hardware-validation-20261105
 # 执行前设置 HOST、MAC、CODE_FILE、RECEIPT；本文不提供历史 IP 或凭据。
-python3 -B tooling/scripts/app-set-client.py \
+python3 -B tooling/scripts/app-set-client-v3.py \
   --host "$HOST" --mac "$MAC" --code-file "$CODE_FILE" --action status
-python3 -B tooling/scripts/app-set-client.py \
+python3 -B tooling/scripts/app-set-client-v3.py \
   --host "$HOST" --mac "$MAC" --code-file "$CODE_FILE" \
-  --manifest "$BUNDLE/app/install.amf3" --package "$BUNDLE/app/codex_status.apx" \
+  --manifest "$BUNDLE/app/install.amf3" --package "$BUNDLE/app/codex_status.apx2" \
   --receipt "$RECEIPT"
 ```
 
@@ -92,7 +94,7 @@ python3 -B tooling/scripts/app-set-client.py \
 超时/断线用原命令和**同一回执**恢复，或仅查询：
 
 ```sh
-python3 -B tooling/scripts/app-set-client.py \
+python3 -B tooling/scripts/app-set-client-v3.py \
   --host "$HOST" --mac "$MAC" --code-file "$CODE_FILE" \
   --action result --receipt "$RECEIPT"
 ```
@@ -106,13 +108,13 @@ result 返回码 0 仅说明查询成功，仍需检查事务与运行字段。
 - **安装已成功，主动停用 App**：这是一笔新的空集合更新，保留业务数据，以新私有回执执行以下命令。仅在当前集合版本为 1 时使用随包序号 2；更高版本必须另生成更高序号清单。完成后核对 succeeded、运行列表为空和维护正常。
 
 ```sh
-python3 -B tooling/scripts/app-set-client.py \
+python3 -B tooling/scripts/app-set-client-v3.py \
   --host "$HOST" --mac "$MAC" --code-file "$CODE_FILE" \
   --manifest "$BUNDLE/app/empty-recovery.amf3" --receipt "$RECOVERY_RECEIPT"
 ```
 
 空集合提交后只在下次启动停用 App，不在线卸载。随后重新安装需以相同业务包生成序号 3 或高于当前值的新清单，不能重放序号 1。若是以后版本回退到旧业务包，也要以旧包组成**新序号**完整清单，并先核对数据 schema 兼容；不承诺恢复任意业务文件快照。
 
-- **平台启动/维护失败**：使用操作前已确认可用的救援选择路径回到原 0031，保持其镜像不变；平台仍可响应时可用已核验的槽位 switch→reboot 协议，完全不可响应时依赖既有物理救援入口。若物理入口未核验，不开始刷机。0031 只是 ROM 救援，不会运行 APP_PACKAGE；恢复旧一体化 0041 ROM 是另一笔写槽 1 操作，应使用步骤一保存的精确镜像和单独授权，不能把原厂基线当成已部署业务 ROM。
+- **平台启动/维护失败**：使用操作前已确认可用的救援选择路径回到原 0031，保持其镜像不变；平台仍可响应时可用已核验的槽位 switch→reboot 协议，完全不可响应时依赖既有物理救援入口。若物理入口未核验，不开始刷机。0031 只是 ROM 救援，不会运行 APX2；恢复旧一体化 0041 ROM 是另一笔写槽 1 操作，应使用步骤一保存的精确镜像和单独授权，不能把原厂基线当成已部署业务 ROM。
 
 所有回退均保留原事务回执、日志和业务文件，不手动删除 AUT3/app-store 来伪造成功。实机记录应填入实际槽位、镜像哈希、boot_id、事务结果、页面/线程/业务数据检查结果；已完成项见本文“最终首装验证结果”；故障回退与批量更新仍待实机验证。

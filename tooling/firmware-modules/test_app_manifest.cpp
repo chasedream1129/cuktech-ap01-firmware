@@ -20,10 +20,10 @@ struct File {
 static void put(std::vector<uint8_t> &b,unsigned at,uint32_t n,unsigned bytes=4){for(unsigned i=0;i<bytes;++i)b[at+i]=n>>(8*i);}
 static void sign(File &f){memset(f.bytes.data()+32,0,32);uint8_t digest[32];syncSha256(f.bytes.data(),f.bytes.size(),digest);memcpy(f.bytes.data()+32,digest,32);}
 struct Packages {
-    File files[2];unsigned opened=0,closed=0;int missing=-1;uint32_t data=1;
-    static bool open(void *p,const Ap01ManifestEntry &e,AppPackageReader &r,uint32_t &v){auto &s=*(Packages *)p;unsigned i=!strcmp(e.id,"codex_status")?0:1;
+    File files[2];unsigned opened=0,closed=0;int missing=-1;
+    static bool open(void *p,const Ap01ManifestEntry &e,AppPackageReader &r){auto &s=*(Packages *)p;unsigned i=!strcmp(e.id,"codex_status")?0:1;
         if(int(i)==s.missing)return false;
-        ++s.opened;r=s.files[i].reader();v=s.data;return true;}
+        ++s.opened;r=s.files[i].reader();return true;}
     static void close(void *p,AppPackageReader &){++((Packages *)p)->closed;}
     Ap01ManifestPackages port(){return {this,open,close};}
 };
@@ -43,9 +43,9 @@ struct Boot {
         Ap01AppBoot loader{Ap01BootPort{this,ready,reserve,publish}};
     } slots[2];
     Boot(const std::vector<uint8_t> &a,const std::vector<uint8_t> &b){packages.files[0].bytes=a;packages.files[1].bytes=b;
-        for(unsigned i=0;i<2;++i){slots[i].owner=this;slots[i].index=i;slots[i].api.abi_major=3;
+        for(unsigned i=0;i<2;++i){slots[i].owner=this;slots[i].index=i;slots[i].api.abi_version=3;
             slots[i].api.struct_bytes=sizeof(Ap01PlatformApi);slots[i].api.capabilities=127;}}
-    static bool open(void *p,const Ap01ManifestEntry &e,AppPackageReader &r,uint32_t &v){return Packages::open(&((Boot *)p)->packages,e,r,v);}
+    static bool open(void *p,const Ap01ManifestEntry &e,AppPackageReader &r){return Packages::open(&((Boot *)p)->packages,e,r);}
     static void close(void *p,AppPackageReader &r){Packages::close(&((Boot *)p)->packages,r);}
     static bool ready(void *p){return ((Boot *)p)->maintenance;}
     static bool prepare(void *p,const Ap01ManifestEntry &e,Ap01AppBoot *&l,const Ap01PlatformApi *&a,void *&c){
@@ -65,7 +65,7 @@ int main(int argc,char **argv){
     reject(64+132,18080,2,E::Resource);reject(64+160+132,18081,2,E::Resource);
     reject(64+138,5,2,E::Resource);reject(64+140,33,2,E::Resource);
     reject(64+124,128,1,E::Resource);reject(64+100,UINT32_MAX,4,E::Resource);
-    reject(64+116,0,4,E::Resource);reject(64+160+32,'!',1,E::Identity);
+    reject(64+116,1,4,E::Header);reject(64+160+32,'!',1,E::Identity);
     reject(64+320,0,2,E::Dependency);reject(64+320+2,7,2,E::Dependency);
     reject(64+320+8,0,1,E::Dependency);
     f.bytes=good;f.bytes[32]^=1;assert(ap01ReadManifest(f.reader(),limits,view)==E::Integrity);++checks;
@@ -77,8 +77,8 @@ int main(int argc,char **argv){
     assert(ap01ReadManifest(f.reader(),limits,view)==E::Ok);
     io.missing=1;io.opened=io.closed=0;assert(ap01CheckManifestPackages(view,io.port())==E::Read&&io.opened==io.closed);++checks;
     io.missing=-1;io.files[1].bytes.back()^=1;io.opened=io.closed=0;assert(ap01CheckManifestPackages(view,io.port())==E::Package&&io.opened==io.closed);++checks;
-    io.files[1].bytes.back()^=1;io.data=2;assert(ap01CheckManifestPackages(view,io.port())==E::Package);++checks;
-    io.data=1;view.entries[0].image_bytes++;assert(ap01CheckManifestPackages(view,io.port())==E::Package);++checks;
+    io.files[1].bytes.back()^=1;
+    view.entries[0].image_bytes++;assert(ap01CheckManifestPackages(view,io.port())==E::Package);++checks;
     f.bytes=good;assert(ap01ReadManifest(f.reader(),limits,view)==E::Ok);
     using R=Ap01AppSetResult;
     for(unsigned scenario=0;scenario<4;++scenario){

@@ -12,7 +12,7 @@ int ap01BindRuntime(const Ap01PlatformApi *,void *);
 const Ap01PlatformApi *ap01RuntimeApi(void);
 void *ap01RuntimeContext(void);
 static inline int32_t ap01RuntimeWriteScope(int32_t (*callback)(void *),void *argument,int32_t *result){
-    return ap01WriteScope(ap01RuntimeApi(),ap01RuntimeContext(),callback,argument,result);
+    return ap01RuntimeApi()->write_scope(ap01RuntimeContext(),callback,argument,result);
 }
 #ifdef __cplusplus
 }

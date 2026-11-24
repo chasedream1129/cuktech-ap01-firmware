@@ -12,7 +12,7 @@ class Ap01NativeAppSet {
     uint32_t count=0;
     std::atomic<bool> started{false};
     Ap01AppSetBoot loader;
-    static bool open(void *,const Ap01ManifestEntry &,AppPackageReader &,uint32_t &);
+    static bool open(void *,const Ap01ManifestEntry &,AppPackageReader &);
     static void close(void *,AppPackageReader &);
     static bool ready(void *);
     static bool prepare(void *,const Ap01ManifestEntry &,Ap01AppBoot *&,

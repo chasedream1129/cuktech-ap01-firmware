@@ -25,11 +25,11 @@ bool Ap01AppSetFiles::readPackage(void *p,uint32_t at,uint8_t *out,uint32_t n){
     auto &s=*(Buffer *)p;if(at>s.size||n>s.size-at)return false;
     memcpy(out,s.bytes.get()+at,n);return true;
 }
-bool Ap01AppSetFiles::open(void *p,const Ap01ManifestEntry &entry,AppPackageReader &out,uint32_t &version){
+bool Ap01AppSetFiles::open(void *p,const Ap01ManifestEntry &entry,AppPackageReader &out){
     auto &s=*(Ap01AppSetFiles *)p;
     for(unsigned i=0;i<s.manifest.count;++i){const auto &e=s.manifest.entries[i];auto &b=s.buffers[i];
         if(!strcmp(e.id,entry.id)&&!memcmp(e.digest,entry.digest,32)&&b.bytes&&b.size==entry.package_bytes){
-            out={&b,b.size,readPackage};version=1;return true;}}
+            out={&b,b.size,readPackage};return true;}}
     return false;
 }
 void Ap01AppSetFiles::close(void *,AppPackageReader &r){r={};}

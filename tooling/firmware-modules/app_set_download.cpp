@@ -59,7 +59,7 @@ R Ap01SetDownload::chunk(const uint8_t transaction[16],unsigned index,uint32_t o
     uncertain=false;return R::Ok;
 }
 
-R Ap01SetDownload::ready(const uint8_t transaction[16],unsigned index,uint32_t dataVersion){
+R Ap01SetDownload::ready(const uint8_t transaction[16],unsigned index){
     if(uncertain||!journal.writable())return R::Unknown;
     const auto *r=journal.current();
     if(!r||!transaction||memcmp(transaction,r->transaction,16)||memcmp(manifest.digest,r->newDigest,32)||manifest.sequence!=r->newVersion)return R::Conflict;
@@ -80,7 +80,7 @@ R Ap01SetDownload::ready(const uint8_t transaction[16],unsigned index,uint32_t d
             return at<=INT32_MAX&&s.io.seek(s.io.context,s.fd,int32_t(at),0)==int32_t(at)&&
                 s.io.read(s.io.context,s.fd,out,n)==int(n);
         }};
-        R result=size<0?R::Storage:ap01CheckManifestPackage(entry,reader,dataVersion)==Ap01ManifestError::Ok?R::Ok:R::Package;
+        R result=size<0?R::Storage:ap01CheckManifestPackage(entry,reader)==Ap01ManifestError::Ok?R::Ok:R::Package;
         if(io.close(io.context,fd))result=R::Storage;
         return result;
     };

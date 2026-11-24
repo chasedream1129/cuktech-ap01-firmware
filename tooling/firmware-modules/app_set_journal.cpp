@@ -43,7 +43,7 @@ const char *path(unsigned i){return i?"/resource/app-store/update.1":"/resource/
 }
 bool ap01EncodeSetRecord(const Ap01SetRecord &r,uint8_t *out){
     memset(out,0,AP01_SET_RECORD_BYTES);if(!valid(r))return false;
-    memcpy(out,"AUT3",4);put(out+4,2);put(out+8,AP01_SET_RECORD_BYTES);put(out+12,uint32_t(r.phase));
+    memcpy(out,"AUT\0",4);put(out+4,1);put(out+8,AP01_SET_RECORD_BYTES);put(out+12,uint32_t(r.phase));
     put(out+16,r.sequence,8);put(out+24,r.oldVersion,8);put(out+32,r.newVersion,8);
     put(out+40,r.trialBoot,8);put(out+48,r.rollbackBoot,8);
     out[56]=r.trialStarts;out[57]=r.rollbackStarts;out[58]=r.cleanupPending;out[59]=r.changedMask;out[60]=r.readyMask;
@@ -54,7 +54,7 @@ bool ap01EncodeSetRecord(const Ap01SetRecord &r,uint8_t *out){
     put(out+316,ap01_native_crc32(out,316));return true;
 }
 bool ap01DecodeSetRecord(const uint8_t *in,Ap01SetRecord &out){
-    out={};if(memcmp(in,"AUT3",4)||u32(in+4)!=2||u32(in+8)!=AP01_SET_RECORD_BYTES||u32(in+316)!=ap01_native_crc32(in,316))return false;
+    out={};if(memcmp(in,"AUT\0",4)||u32(in+4)!=1||u32(in+8)!=AP01_SET_RECORD_BYTES||u32(in+316)!=ap01_native_crc32(in,316))return false;
     if(any(in+61,3)||any(in+76,4)||any(in+102,2)||any(in+265,3)||any(in+300,16))return false;
     Ap01SetRecord r{};r.phase=P(u32(in+12));r.sequence=u64(in+16);r.oldVersion=u64(in+24);r.newVersion=u64(in+32);
     r.trialBoot=u64(in+40);r.rollbackBoot=u64(in+48);r.trialStarts=in[56];r.rollbackStarts=in[57];
