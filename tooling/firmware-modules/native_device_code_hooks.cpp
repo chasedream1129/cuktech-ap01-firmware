@@ -5,40 +5,40 @@
 #define AP01_MENU_TWO_REPLAY "addi a1,s1,0x6be\n"
 #define AP01_MENU_THREE_REPLAY "lui a1,0xa00fd\n"
 asm(R"(
-.pushsection .text.ap01MenuHooks0041,"ax",@progbits
+.pushsection .text.ap01MenuHooks,"ax",@progbits
 .balign 2
-.global ap01MenuRegisterOne0041
-ap01MenuRegisterOne0041:
+.global ap01MenuRegisterOne
+ap01MenuRegisterOne:
 addi sp,sp,-16
 sw ra,12(sp)
-call ap01SettingsRegister0041
+call ap01SettingsRegister
 lw ra,12(sp)
 addi sp,sp,16
 )" AP01_MENU_ONE_REPLAY R"(
 ret
-.global ap01MenuRegisterTwo0041
-ap01MenuRegisterTwo0041:
+.global ap01MenuRegisterTwo
+ap01MenuRegisterTwo:
 addi sp,sp,-16
 sw ra,12(sp)
-call ap01SettingsRegister0041
+call ap01SettingsRegister
 lw ra,12(sp)
 addi sp,sp,16
 )" AP01_MENU_TWO_REPLAY R"(
 ret
-.global ap01MenuRegisterThree0041
-ap01MenuRegisterThree0041:
+.global ap01MenuRegisterThree
+ap01MenuRegisterThree:
 addi sp,sp,-16
 sw ra,12(sp)
-call ap01SettingsRegister0041
+call ap01SettingsRegister
 lw ra,12(sp)
 addi sp,sp,16
 )" AP01_MENU_THREE_REPLAY R"(
 ret
-.global ap01MenuList0041
-ap01MenuList0041:
+.global ap01MenuList
+ap01MenuList:
 addi sp,sp,-16
 sw ra,12(sp)
-call ap01SettingsList0041
+call ap01SettingsList
 lw ra,12(sp)
 addi sp,sp,16
 li a1,0

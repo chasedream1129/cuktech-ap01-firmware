@@ -3,7 +3,7 @@
 #ifndef ROM_FN
 #define ROM_FN(address,type) ((type)(uintptr_t)(address))
 #endif
-namespace ap01_native0041 {
+namespace ap01_native {
 #ifdef __riscv
 static_assert(sizeof(PollFd)==24,"0041 poll ABI");
 #endif

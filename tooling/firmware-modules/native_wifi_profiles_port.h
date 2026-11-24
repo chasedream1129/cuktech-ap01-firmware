@@ -2,4 +2,4 @@
 #include "native_wifi_profiles.h"
 
 // List storage has its own encrypted PSM key. Current network is read-only.
-Ap01WifiProfilesPort ap01WifiProfilesNativePort0041(void *, bool (*busy)(void *));
+Ap01WifiProfilesPort ap01WifiProfilesNativePort(void *, bool (*busy)(void *));

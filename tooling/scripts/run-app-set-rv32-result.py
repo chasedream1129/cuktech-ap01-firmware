@@ -54,7 +54,7 @@ def main():
     def build(mode, boot, journals=None):
         folder = a.out / mode
         folder.mkdir()
-        command = [sys.executable, '-B', str(SCRIPTS / 'build-app-v3-guest.py'),
+        command = [sys.executable, '-B', str(SCRIPTS / 'build-app-guest.py'),
                    '--snapshot', str(a.snapshot.resolve()), '--out', str(folder),
                    '--boot-mode', mode, '--boot-id', str(boot), '--tool-prefix', a.tool_prefix]
         if journals:

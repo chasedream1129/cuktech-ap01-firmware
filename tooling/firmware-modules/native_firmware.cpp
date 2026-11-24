@@ -36,12 +36,12 @@ bool hex32(const char *p,uint32_t &value) {
 }
 Ap01HttpReply jsonReply(JsonDocument &doc,int status) {
     Ap01HttpReply out;out.status=status;
-    if(!ap01EncodeJson0041(doc,out.bytes,2048)) {
+    if(!ap01EncodeJson(doc,out.bytes,2048)) {
         out.status=503;out.bytes="{\"result\":\"unknown\",\"error\":\"response_oom\",\"stage\":\"response\",\"action\":\"query_original_request\"}";
     }return out;
 }
 Ap01HttpReply reject(int status,const char *reason,const char *stage="firmware_admission",bool unknown=false) {
-    NativeJsonAllocator0041 a;JsonDocument doc(&a);doc["result"]=unknown?"unknown":"rejected";doc["error"]=reason;doc["stage"]=stage;
+    NativeJsonAllocator a;JsonDocument doc(&a);doc["result"]=unknown?"unknown":"rejected";doc["error"]=reason;doc["stage"]=stage;
     doc["action"]=unknown?"restart_then_query_slots":"read_maintenance_status";return jsonReply(doc,status);
 }
 bool matches(File &f,const uint8_t *p,size_t n) {
@@ -64,7 +64,7 @@ struct Ap01Firmware::Stable {
     String owner,request;
 };
 bool Ap01Firmware::saveStable(const Stable &value) {
-    NativeJsonAllocator0041 a;JsonDocument doc(&a);
+    NativeJsonAllocator a;JsonDocument doc(&a);
     doc["device_mac"]=mac;doc["slot"]=value.slot;doc["revision"]=value.revision;
     doc["owner"]=value.owner;doc["request_id"]=value.request;
     uint8_t bytes[525];size_t n=measureJson(doc);
@@ -79,7 +79,7 @@ bool Ap01Firmware::loadStable() {
     File f=fs.open("/stable.bin","r");if(!f)return fs.inspect("/stable.bin")==0;
     uint8_t bytes[525];size_t n=f.size();
     if(n<=12||n>524||f.read(bytes,n)!=n||memcmp(bytes,"APS1",4)||le32(bytes+4)!=n-12||ap01_native_crc32(bytes+12,n-12)!=le32(bytes+8))return false;
-    NativeJsonAllocator0041 a;JsonDocument doc(&a);
+    NativeJsonAllocator a;JsonDocument doc(&a);
     if(deserializeJson(doc,bytes+12,n-12)||strcmp(doc["device_mac"]|"",mac)||!doc["slot"].is<unsigned>()||doc["slot"].as<unsigned>()>1||
        !doc["revision"].is<unsigned>()||!doc["revision"].as<unsigned>()||
        !doc["owner"].is<const char *>()||!strlen(doc["owner"]|"")||strlen(doc["owner"]|"")>64||!id(doc["request_id"]|""))return false;
@@ -100,7 +100,7 @@ Ap01HttpReply Ap01Firmware::slots(const Ap01HttpRequest &request,const char *pri
         if(strcmp(request.method,"POST"))return reject(405,"method");
         if(safety==Armed||safety==RetainedStable)return reject(409,"boot_safety_pending","boot_safety");
         if(blocksBusiness()||port.busy(port.context))return reject(409,"firmware_busy");
-        NativeJsonAllocator0041 a;JsonDocument input(&a);
+        NativeJsonAllocator a;JsonDocument input(&a);
         if(!request.length||request.length>1024||memchr(request.body,0,request.length)||deserializeJson(input,request.body,request.length)||
            strcmp(input["device_mac"]|"",mac)||!id(input["request_id"]|"")||!input["slot"].is<unsigned>()||
            input["slot"].as<unsigned>()>1||input["confirm"]!=true)return reject(400,"stable_envelope");
@@ -119,7 +119,7 @@ Ap01HttpReply Ap01Firmware::slots(const Ap01HttpRequest &request,const char *pri
         }
         safety=Unconfigured;armBoot(now);
     } else if(strcmp(request.method,"GET"))return reject(405,"method");
-    NativeJsonAllocator0041 a;JsonDocument out(&a);out["result"]=marking?"applied":"ok";out["device_mac"]=mac;
+    NativeJsonAllocator a;JsonDocument out(&a);out["result"]=marking?"applied":"ok";out["device_mac"]=mac;
     out["running_slot"]=running;
     if(stableCorrupt)out["stable_error"]="stable_storage_unavailable";
     out["boot_safety"]=safetyName();out["health_window_ms"]=HEALTH_WINDOW_MS;out["trial_timeout_ms"]=TRIAL_TIMEOUT_MS;
@@ -172,7 +172,7 @@ void Ap01Firmware::tick(uint64_t now) {
 }
 bool Ap01Firmware::save() {
     if(!record)return false;
-    NativeJsonAllocator0041 a;JsonDocument doc(&a);
+    NativeJsonAllocator a;JsonDocument doc(&a);
     doc["device_mac"]=mac;doc["owner"]=record->owner;doc["request_id"]=record->request;
     doc["revision"]=record->revision;doc["length"]=record->length;doc["recovery_crc"]=record->recoveryCrc;
     doc["received"]=record->position;doc["phase"]=unsigned(record->phase);
@@ -196,7 +196,7 @@ bool Ap01Firmware::load() {
     if(total<=12||total>1036||file.read(header,12)!=12||memcmp(header,"APF1",4)||le32(header+4)!=total-12)return false;
     size_t n=total-12;std::unique_ptr<char[]> bytes(new(std::nothrow) char[n+1]);
     if(!bytes||file.read((uint8_t *)bytes.get(),n)!=n||ap01_native_crc32((const uint8_t *)bytes.get(),n)!=le32(header+8))return false;
-    bytes[n]=0;NativeJsonAllocator0041 a;JsonDocument doc(&a);
+    bytes[n]=0;NativeJsonAllocator a;JsonDocument doc(&a);
     if(deserializeJson(doc,bytes.get(),n)||strcmp(doc["device_mac"]|"",mac)||!id(doc["request_id"]|"")||
        !doc["revision"].is<uint32_t>()||!doc["length"].is<uint32_t>()||!doc["recovery_crc"].is<uint32_t>()||!doc["received"].is<uint32_t>()||
        !doc["phase"].is<unsigned>()||!doc["owner"].is<const char *>()||!doc["target_build"].is<const char *>()||!doc["error"].is<const char *>())return false;
@@ -266,7 +266,7 @@ Ap01HttpReply Ap01Firmware::handle(const Ap01HttpRequest &request,const char *pr
     bool status=!strcmp(request.path,"/api/firmware/status");
     const char *queryId=!strncmp(request.path,"/api/firmware/",14)?request.path+14:"";
     if((starting||switching||committing||rebooting)&&strcmp(request.method,"POST"))return reject(405,"method");
-    NativeJsonAllocator0041 a;JsonDocument input(&a);
+    NativeJsonAllocator a;JsonDocument input(&a);
     if(starting||switching||committing||rebooting) {
         if(!request.length||request.length>1024||memchr(request.body,0,request.length)||deserializeJson(input,request.body,request.length)||
            strcmp(input["device_mac"]|"",mac)||!id(input["request_id"]|""))return reject(400,"identity_or_body");
@@ -399,7 +399,7 @@ Ap01HttpReply Ap01Firmware::handle(const Ap01HttpRequest &request,const char *pr
         else return reject(405,"method");
     }
     if(record&&record->phase==Unknown&&commitConfirmed) {record->phase=Applied;record->error="";if(!save()){record->phase=Unknown;record->error="receipt_commit";}}
-    NativeJsonAllocator0041 allocator;JsonDocument out(&allocator);out["device_mac"]=mac;out["protocol"]=1;
+    NativeJsonAllocator allocator;JsonDocument out(&allocator);out["device_mac"]=mac;out["protocol"]=1;
     out["boot_safety"]=safetyName();out["boot_health_confirmed"]=safety==Healthy||safety==StableRunning;
     out["revision"]=record?record->revision:0;out["max_chunk_bytes"]=32768;out["min_rom_bytes"]=MIN_ROM;out["max_rom_bytes"]=MAX_ROM;
     if(!record){out["result"]="idle";out["phase"]="idle";return jsonReply(out,200);}

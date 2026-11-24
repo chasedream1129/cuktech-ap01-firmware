@@ -32,7 +32,7 @@
 
 ## 原 1 MiB 预留为什么失败
 
-`ap01PlanSetBeginV3` 对本次首装要求：
+`ap01PlanSetBegin` 对本次首装要求：
 
 - 新 App：205360 B。
 - 四份最大 Manifest 预算及两份日志：4 × 3584 + 2 × 320 = 14976 B。

@@ -1,8 +1,8 @@
-#ifndef AP01_NATIVE_IO_0041_H
-#define AP01_NATIVE_IO_0041_H
+#ifndef AP01_NATIVE_IO_H
+#define AP01_NATIVE_IO_H
 #include <stddef.h>
 #include <stdint.h>
-namespace ap01_native0041 {
+namespace ap01_native {
 struct PollFd {int32_t fd;uint32_t events,revents;void *privateFields[3];};
 struct Address {uint16_t family,port;uint32_t ip;uint8_t padding[8];};
 struct Clock {int32_t seconds,nanos;};

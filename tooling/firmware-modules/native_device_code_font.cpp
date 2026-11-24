@@ -47,14 +47,14 @@ static const Font WifiFont = {AP01_ROM_ADDR(0xa00e4864),AP01_ROM_ADDR(0xa00e45aa
     (const void *)AP01_ROM_ADDR(0xa025fad8),&NormalFont,nullptr};
 }
 
-const void *ap01WifiSsidFont0041() {return &WifiFont;}
+const void *ap01WifiSsidFont() {return &WifiFont;}
 
-const void *ap01DeviceCodeFont0041(bool selected) {
+const void *ap01DeviceCodeFont(bool selected) {
     return selected ? &SelectedFont : &NormalFont;
 }
 
-const void *ap01DeviceCodeNumberFont0041() { return &NumberFont; }
+const void *ap01DeviceCodeNumberFont() { return &NumberFont; }
 
-const void *ap01DeviceCodeTitleFont0041() {
+const void *ap01DeviceCodeTitleFont() {
     return &TitleFont;
 }

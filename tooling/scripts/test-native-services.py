@@ -28,7 +28,7 @@ for name in sources:
                     '-c',str(modules/name),'-o',str(obj)],check=True)
 result=''
 service_names=['test_native_services.cpp','native_services.cpp',
-               'native_wifi_switch.cpp','native_http_transport.cpp','app_files_v3.cpp','app_binding_v3.cpp']
+               'native_wifi_switch.cpp','native_http_transport.cpp','app_files.cpp','app_binding.cpp']
 service_objects=[]
 for name in service_names:
     obj=a.out.resolve()/(name+'.o');service_objects.append(obj)
@@ -39,7 +39,7 @@ service_test=a.out.resolve()/'test-native-services'
 subprocess.run(['clang++','-fsanitize=address,undefined',*map(str,objects+service_objects),
                 '-o',str(service_test)],check=True)
 result+=subprocess.check_output([str(service_test)],text=True,timeout=30)
-sources.extend(service_names+['app_write_gate_v3.h','app_binding_v3.h','native_app_port.h'])
+sources.extend(service_names+['app_write_gate.h','app_binding.h','native_app_port.h'])
 report={'passed':True,'checks':result.strip(),'device_accessed':False,
         'sources':{name:hashlib.sha256((modules/name).read_bytes()).hexdigest() for name in sources}}
 if a.rom:

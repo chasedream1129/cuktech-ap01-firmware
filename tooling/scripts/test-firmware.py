@@ -58,9 +58,9 @@ def check(manifest_path):
             assert loader['file_io_executor'] == 'worker' and loader['app_start_executor'] == 'ui'
             names = {Path(item['source']).name for item in audit['objects']}
             if loader.get('journal_selection'):
-                assert {'app_set_journal_v3.cpp', 'app_set_selection_v3.cpp'} <= names
-            assert {'app_set_files_v3.cpp', 'native_app_file_boot_v3.cpp',
-                    'app_manifest_v3.cpp', 'app_set_boot_v3.cpp', 'native_app_set_v3.cpp'} <= names
+                assert {'app_set_journal.cpp', 'app_set_selection.cpp'} <= names
+            assert {'app_set_files.cpp', 'native_app_file_boot.cpp',
+                    'app_manifest.cpp', 'app_set_boot.cpp', 'native_app_set.cpp'} <= names
     else:
         assert manifest['runtime'] == 'application' and manifest['screen_host']['abi'] == 1
     # A changed stock byte must be rejected, even with an updated recovery CRC.

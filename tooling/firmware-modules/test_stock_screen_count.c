@@ -36,7 +36,7 @@ static ap01_screen_port port_api(Port *p) {
 static ap01_screen_desc page(const char *id) {
     ap01_screen_desc descriptor;
     memset(&descriptor, 0, sizeof(descriptor));
-    descriptor.abi_version = AP01_SCREEN_ABI_0041;
+    descriptor.abi_version = AP01_SCREEN_ABI;
     descriptor.struct_bytes = sizeof(descriptor);
     descriptor.screen_id = id;
     descriptor.prepare = prepare;

@@ -27,9 +27,9 @@ bool readablePath(const char *path) {
 }
 
 }
-Ap01HttpReply ap01DiagnosticHttp0041(const Ap01DiagnosticPort &port, const Ap01HttpRequest &request,
+Ap01HttpReply ap01DiagnosticHttp(const Ap01DiagnosticPort &port, const Ap01HttpRequest &request,
                                     const char *mac, uint64_t boot) {
-    NativeJsonAllocator0041 allocator;
+    NativeJsonAllocator allocator;
     ArduinoJson::JsonDocument input(&allocator), output(&allocator);
     bool status = !strcmp(request.path, "/api/diagnostic/status");
     bool versions = !strcmp(request.path, "/api/diagnostic/versions");
@@ -46,7 +46,7 @@ Ap01HttpReply ap01DiagnosticHttp0041(const Ap01DiagnosticPort &port, const Ap01H
             return failure(409, "device_identity");
     }
     if (output["result"].set("ok") && output["device_mac"].set(mac)) {
-        output["protocol"] = "ap01-diagnostic-0041-v1";
+        output["protocol"] = "ap01-diagnostic";
         output["boot_id"] = boot;
         output["max_chunk_bytes"] = 1024;
         output["flash_bytes"] = 0x1000000u;
@@ -65,7 +65,7 @@ Ap01HttpReply ap01DiagnosticHttp0041(const Ap01DiagnosticPort &port, const Ap01H
         if(port.runtime) {
             auto snapshot = port.runtime(port.context);
             const auto *m = snapshot.manifest;
-            if(snapshot.started && (!m || m->count > AP01_MANIFEST_APPS_V3 || snapshot.started > m->count))
+            if(snapshot.started && (!m || m->count > AP01_MANIFEST_APPS || snapshot.started > m->count))
                 return failure(503,"runtime_snapshot");
             for(unsigned n=0;n<snapshot.started;++n) {
                 unsigned i=m->order[n];
@@ -79,7 +79,7 @@ Ap01HttpReply ap01DiagnosticHttp0041(const Ap01DiagnosticPort &port, const Ap01H
         }
     }
     if(status&&port.trace) {
-        Ap01WifiTraceSnapshot0041 snapshot;
+        Ap01WifiTraceSnapshot snapshot;
         if(!port.trace(port.context,snapshot))return failure(503,"trace_busy");
         auto trace=output["wifi_trace"].to<ArduinoJson::JsonObject>();
         trace["version"]=1;trace["capacity"]=16;trace["dropped"]=snapshot.dropped;

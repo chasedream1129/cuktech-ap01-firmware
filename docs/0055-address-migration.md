@@ -36,9 +36,9 @@
 
 ## App 合同
 
-APX2 仍为容器版本 2、256 B 头、ABI major 3；平台继续提供 3.1 函数表。AMF3、AUT3、集合事务、包摘要和 BASE32 修正记录不变。APX2 的既有 target 值 1 保留，用于经过本次适配的共同平台合同；`APX2_TARGET_0041` 历史名字没有成为新包格式。ROM 自身身份则明确为 `cuktech-ap01-0055` / `1.0.2_0055`。
+APP_PACKAGE 仍为容器版本 2、256 B 头、ABI major 3；平台继续提供 3.1 函数表。AMF3、AUT3、集合事务、包摘要和 BASE32 修正记录不变。APP_PACKAGE 的既有 target 值 1 保留，用于经过本次适配的共同平台合同；`APP_PACKAGE_TARGET_0041` 历史名字没有成为新包格式。ROM 自身身份则明确为 `cuktech-ap01-0055` / `1.0.2_0055`。
 
-格式验证使用现有 `peer-v3` 的真实 RV32 App：976 B，SHA256 `fb31b1f290baae3ff25585f924064f2f0e7941a1b31b95a0834e4cc7b8e0da89`，两次独立基址链接后归一映像相同，零未解析导入。这是离线包验证，没有在新版硬件执行 App。
+格式验证使用现有 `peer` 的真实 RV32 App：976 B，SHA256 `fb31b1f290baae3ff25585f924064f2f0e7941a1b31b95a0834e4cc7b8e0da89`，两次独立基址链接后归一映像相同，零未解析导入。这是离线包验证，没有在新版硬件执行 App。
 
 验证同时发现本机 GCC 8 的两个既有构建兼容问题：`<cstdio>` 在宏安装后取消 `snprintf` 宏，以及合法本地 `R_RISCV_CALL(18)` 未被提取器接受。分别通过提前包含 `<cstdio>`、严格核对 AUIPC/JALR 与本地目标解决，不改变包或函数表。业务 App 虽可链接且零导入，但本机 GCC 8 libm 含 44 个绝对 HI20 和 84 个 LO12_I，仍被提取器拒绝。没有降低检查或生成不安全业务包；后续在当前 WSL 复用 GCC 12.5.0 工具链已解决这一构建限制，并运行真实业务包的双基址 QEMU 验证，详见上方后续报告。这不要求修改现有已发布 App 包。
 
@@ -46,7 +46,7 @@ APX2 仍为容器版本 2、256 B 头、ABI major 3；平台继续提供 3.1 函
 
 ```powershell
 python -B tooling/scripts/build-firmware-0041.py --target 0055 --build-dir build/0055/base --output build/0055/ap01-0055-base.bin
-python -B tooling/scripts/build-firmware-0041.py --target 0055 --boot-app-v3 --build-dir build/0055/app --output build/0055/ap01-0055-app.bin
+python -B tooling/scripts/build-firmware-0041.py --target 0055 --boot-app --build-dir build/0055/app --output build/0055/ap01-0055-app.bin
 python -B tooling/scripts/test-rom-target.py --target 0041
 python -B tooling/scripts/test-rom-target.py --target 0055
 python -B tooling/scripts/test-rom-migration-0055.py
@@ -58,7 +58,7 @@ python -B tooling/scripts/test-firmware-0041.py --manifest build/0055/ap01-0055-
 
 最终两版 RV32 编译、零导入链接和镜像重建校验通过。旧版 0041 完整构建及无兄弟仓库的独立副本构建通过；隔离副本 OTA 检查 8 项中 7 通过、1 项按原有条件跳过。生产 `screen_host_0041.c` 使用 MSVC 严格编译并执行：0041 为 127 项，0055 为 139 项，覆盖原厂边界、两个 App 的页面冲突和 Pet→App→Settings 双向导航。MSVC 测试未启用 sanitizers，也未执行原厂 UI 或 RV32 指令。
 
-生产 APX2 解析器与 SHA256 实现另经 MSVC 原生执行验证。原有损坏字段、截断、读取失败、预算和 BSS 测试通过；976 B peer 包在两个合成 RV32 基址加载成功，2 处修正及缓冲区保护通过，实际包截断和内容损坏均拒绝。这验证了生产加载器对既有格式的接受和加载，不是 App 指令执行或业务 App 的实机验收。
+生产 APP_PACKAGE 解析器与 SHA256 实现另经 MSVC 原生执行验证。原有损坏字段、截断、读取失败、预算和 BSS 测试通过；976 B peer 包在两个合成 RV32 基址加载成功，2 处修正及缓冲区保护通过，实际包截断和内容损坏均拒绝。这验证了生产加载器对既有格式的接受和加载，不是 App 指令执行或业务 App 的实机验收。
 
 | 首轮历史候选（最新版本见后续 QEMU 报告） | 字节 | SHA256 |
 | --- | --- | --- |

@@ -85,7 +85,7 @@ static bool fakeBusy(void *context){assert(context==&state);return state.busy;}
 static void identityUnchanged() {assert(!strcmp(state.identity,"UID/token/BLE binding fixture unchanged"));}
 
 int main() {
-    auto port=ap01WifiProfilesNativePort0041(&state,fakeBusy);
+    auto port=ap01WifiProfilesNativePort(&state,fakeBusy);
     assert(port.context==&state&&!port.busy(port.context));state.busy=true;assert(port.busy(port.context));state.busy=false;
     const uint8_t input[]={9,0,8,7,6};uint8_t out[800]={};
     assert(port.load(port.context,out,sizeof(out))==3&&out[0]==1);

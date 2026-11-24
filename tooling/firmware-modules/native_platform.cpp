@@ -7,17 +7,17 @@
 
 namespace {
 struct Platform {
-    ap01_window_0041 window{};
-    Ap01NativeServices0041 services;
+    ap01_window window{};
+    Ap01NativeServices services;
     uint64_t boot;
     std::atomic<uint32_t> heartbeat{0};
     explicit Platform(uint64_t id):boot(id) {}
     static void poll(void *p) {
-        ((Platform *)p)->heartbeat.store(uint32_t(ap01_native0041::nowMs()),std::memory_order_release);
+        ((Platform *)p)->heartbeat.store(uint32_t(ap01_native::nowMs()),std::memory_order_release);
     }
     static bool healthy(void *p) {
         auto &s=*(Platform *)p;
-        return uint32_t(ap01_native0041::nowMs())-s.heartbeat.load(std::memory_order_acquire)<5000;
+        return uint32_t(ap01_native::nowMs())-s.heartbeat.load(std::memory_order_acquire)<5000;
     }
     static void event(void *p,void *e) {
         auto &s=*(Platform *)p;
@@ -46,8 +46,8 @@ __attribute__((section(".ap01_abi"),used))
 extern const uint32_t ap01_platform_abi[]={2,sizeof(Platform),offsetof(Platform,window),offsetof(Platform,heartbeat)};
 
 __attribute__((used))
-void ap01Register0041(void *root,void (*callback)(void *),unsigned filter,void *user) {
-    using namespace ap01_native0041;
+void ap01Register(void *root,void (*callback)(void *),unsigned filter,void *user) {
+    using namespace ap01_native;
     registerStock(root,callback,filter,user);
     if(!mainHook(callback,filter))return;
     if(auto *platform=(Platform *)ap01_window_find(Platform::poll)) {

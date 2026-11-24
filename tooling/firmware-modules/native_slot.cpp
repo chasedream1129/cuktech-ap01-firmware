@@ -23,12 +23,12 @@ struct Reader {
     }
 };
 }
-int ap01DiagnosticFlash0041(void *,uint32_t offset,uint8_t *bytes,unsigned length) {
+int ap01DiagnosticFlash(void *,uint32_t offset,uint8_t *bytes,unsigned length) {
     if(!length||length>1024||offset>=0x1000000u||length>0x1000000u-offset)return -22;
     int rc=FN(AP01_ROM_ADDR(0xa0058e12),int (*)(uint32_t,void *,unsigned))(offset,bytes,length);
     return rc? -5:int(length);
 }
-int ap01SelectedSlot0041() {
+int ap01SelectedSlot() {
     // 0041 ff13 table; copy index at 62fc8cf4 is separate from FW activeIndex.
     const uint8_t *p=(const uint8_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc8cf8);
     unsigned count=unsigned(p[6])|unsigned(p[7])<<8;
@@ -40,7 +40,7 @@ int ap01SelectedSlot0041() {
     }
     return -1;
 }
-bool ap01InspectSlot0041(unsigned slot,Ap01SlotImage &out) {
+bool ap01InspectSlot(unsigned slot,Ap01SlotImage &out) {
     out=Ap01SlotImage{};
     if(slot>1){out.error="slot_bounds";return false;}Reader file(slot);
     // Derive framing from the checked native recovery record, not an optional
@@ -74,15 +74,15 @@ bool ap01InspectSlot0041(unsigned slot,Ap01SlotImage &out) {
     for(unsigned i=0;i<16;++i){uint8_t b=custom?manifest[36+i]:0;out.build[2*i]=hex[b>>4];out.build[2*i+1]=hex[b&15];}out.build[32]=0;
     return true;
 }
-int ap01SelectSlot0041(unsigned slot) {
-    int selected=ap01SelectedSlot0041();
+int ap01SelectSlot(unsigned slot) {
+    int selected=ap01SelectedSlot();
     volatile uint8_t *copy=(volatile uint8_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc8cf4);
     if(slot>1||selected<0||*copy>1||le32((const uint8_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc8d00))==UINT32_MAX)return -1;
     if(selected==int(slot))return 1;
     uint8_t previous=*copy;
     const char *path=slot?"/dev/fw2":"/dev/fw1";
     int result=FN(AP01_ROM_ADDR(0xa0055a14),int (*)(uint32_t,const void *))(0xff13,path);
-    if(result||ap01SelectedSlot0041()!=int(slot))return -1;
+    if(result||ap01SelectedSlot()!=int(slot))return -1;
     // ff13 writes the other table but leaves this RAM selector unchanged.
     // Advance only after success, so the next commit preserves that table.
     *copy=previous^1;

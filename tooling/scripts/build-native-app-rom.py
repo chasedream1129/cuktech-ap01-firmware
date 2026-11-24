@@ -105,19 +105,19 @@ def main():
     objcopy=str(tool)+'objcopy';objcopy=objcopy+'.exe' if not Path(objcopy).is_file() and Path(objcopy+'.exe').is_file() else objcopy
     listing=subprocess.check_output([nm,'-n',str(out/'ap01-native.elf')],text=True)
     symbols={line.split()[2]:int(line.split()[0],16) for line in listing.splitlines() if len(line.split())==3 and line.split()[0]!='U'}
-    entry=symbols['ap01Register0041'];assert symbols['ap01_native_manifest']==base+offset_base
+    entry=symbols['ap01Register'];assert symbols['ap01_native_manifest']==base+offset_base
     abi_file=out/'native-runtime-abi.bin'
     subprocess.run([objcopy,'-O','binary','--only-section=.abi',str(out/'ap01-native.elf'),str(abi_file)],check=True)
     abi_raw=abi_file.read_bytes();abi=struct.unpack('<'+str(len(abi_raw)//4)+'I',abi_raw)
     if len(abi)!=4 or abi[0] not in (2,3):
         p.error('unsupported resident layout metadata')
-    if (abi[0]==3)!=bool(audit.get('boot_app_v3')):
+    if (abi[0]==3)!=bool(audit.get('boot_app')):
         p.error('resident layout does not match App-loader build configuration')
     runtime_metadata={'runtime':'platform','applications':[],
         'platform_abi':{'version':2,'runtime_bytes':abi[1],'window_offset':abi[2],'heartbeat_offset':abi[3]}}
     if abi[0]==3:
         runtime_metadata['platform_abi']={'version':3,'context_bytes':abi[1],'shared_pointer_offset':abi[2],'shared_owner_bytes':abi[3]}
-    if audit.get('boot_app_v3'):
+    if audit.get('boot_app'):
         runtime_metadata['app_loader']={'abi_major':3,'manifest_path':'/resource/app-store/manifests/<content-digest>.amf3',
             'package_path':'/resource/app-store/packages/<content-digest>.apx','staging_bytes':1<<22,
             'file_io_executor':'worker','app_start_executor':'ui','journal_selection':True,
@@ -132,9 +132,9 @@ def main():
     h[192:200]=b'AP01MNU1';struct.pack_into('<I',h,200,4)
     settings_hooks=[(r['offset'],len(bytes.fromhex(r['original_hex'])),r['symbol']) for r in profile['menu_hooks']]
     for i,(offset,span,name) in enumerate(settings_hooks):struct.pack_into('<3I',h,204+12*i,offset,symbols[name],span)
-    struct.pack_into('<I',h,252,2 if audit.get('boot_app_v3') else 1)
+    struct.pack_into('<I',h,252,2 if audit.get('boot_app') else 1)
     struct.pack_into('<I',h,32,zlib.crc32(h));payload[:256]=h
-    image=assemble(original,bytes(payload),entry,True,symbols['ap01TimerDelete0041'],a.target)
+    image=assemble(original,bytes(payload),entry,True,symbols['ap01TimerDelete'],a.target)
     payload_path=output.with_suffix('.payload.bin');manifest_path=output.with_suffix('.manifest.json')
     elf_path=output.with_suffix('.elf');audit_path=output.with_suffix('.audit.json');link_path=output.with_suffix('.link.json');map_path=output.with_suffix('.map')
     if any(path.exists() for path in (output,payload_path,manifest_path,elf_path,audit_path,link_path,map_path)):p.error('candidate outputs must be new files')
@@ -144,11 +144,11 @@ def main():
     payload_path.write_bytes(payload);output.write_bytes(image)
     manifest={'format':f'ap01-native-app-{a.target}-v1','firmware_target':target_name.decode(),'build_id':h[36:52].hex(),
         'rom_target':a.target,'target_profile_sha256':profile_identity(a.target),
-        'rom_versions':audit.get('rom_versions'), 'supports_app':bool(audit.get('boot_app_v3')),
-        'rom_kind':'app_platform' if audit.get('boot_app_v3') else 'base',
+        'rom_versions':audit.get('rom_versions'), 'supports_app':bool(audit.get('boot_app')),
+        'rom_kind':'app_platform' if audit.get('boot_app') else 'base',
         'flashable':False,'hardware_verified':False,'simulator_verified':False,'unsigned_ota':True,
         'native_recovery_compatible':True,'recovery_marker_count':2,
-        'timer_delete_guard':{'entry':hex(symbols['ap01TimerDelete0041']),'offset':hex(profile['timer_delete']['offset']),'bytes':8,'null_is_noop':True,'nonnull_tail':hex(profile['timer_delete']['nonnull_tail'])},
+        'timer_delete_guard':{'entry':hex(symbols['ap01TimerDelete']),'offset':hex(profile['timer_delete']['offset']),'bytes':8,'null_is_noop':True,'nonnull_tail':hex(profile['timer_delete']['nonnull_tail'])},
         'original':{'path':str(original_path.resolve()),'sha256':profile['original']['sha256'],'bytes':len(original)},
         'payload':{'path':str(payload_path),'sha256':sha(payload),'bytes':len(payload),'entry':hex(entry)},
         'elf':{'path':str(elf_path),'sha256':sha(elf_path.read_bytes()),'bytes':elf_path.stat().st_size},
@@ -159,7 +159,7 @@ def main():
         'image':{'path':str(output),'sha256':sha(image),'bytes':len(image)},
         'preserved':['boot header/entry','original ROMFS and rcS','all five pet GIFs','all original bytes outside UI hook, NULL-safe timer-delete hook, four pinned Settings calls and unsigned OTA branch'],
         'limitations':['native application/update/recovery/resource acceptance pending',f'physical BSP/LCD and first {a.target} hardware boot unverified']}
-    if 'ap01HostProbe0041' in symbols:manifest['screen_host_probe']={'entry':hex(symbols['ap01HostProbe0041']),'original_window_replay':True}
+    if 'ap01HostProbe' in symbols:manifest['screen_host_probe']={'entry':hex(symbols['ap01HostProbe']),'original_window_replay':True}
     manifest_path.write_text(json.dumps(manifest,indent=2),encoding='utf-8')
     validate_candidate(image,manifest_path)
     print(json.dumps(manifest['image']))

@@ -15,7 +15,7 @@
 
 ## 历史平台依赖复验
 
-以下为拆分时记录。当前构建只支持 0055／App ABI 3，业务包由 `build-app-v3.py` 单独构建；新入口见 [README](README.md)。
+以下为拆分时记录。当前构建只支持 0055／App ABI 3，业务包由 `build-app.py` 单独构建；新入口见 [README](README.md)。
 
 默认 `build-firmware.py` 的编译、链接、打包输入全部位于本仓库；外部只需 Python 和 RV32 GCC 工具链。`--app-config` 显式接入 App 源码与声明式配置，仍由固件仓库统一编译、审计、链接和打包；App 原有命令只保留转发入口。`--app-source-dir` 仅兼容已有产物。平台启动使用空 App 回调也能提供设备码鉴权的维护/OTA/诊断与 Wi-Fi 服务。
 

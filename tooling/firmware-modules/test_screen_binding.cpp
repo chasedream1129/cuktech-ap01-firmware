@@ -33,24 +33,24 @@ template<class T>static T rom(uintptr_t address) {
 #define ROM(a,t) rom<t>(a)
 #include "screen_port.cpp"
 static void pollCallback(void *p) {
-    auto *w=(ap01_window_0041 *)p;++polls;
+    auto *w=(ap01_window *)p;++polls;
     assert(!ap01_window_unbind(w));assert(!ap01_window_bind(w));
 }
 static void eventCallback(void *p,void *e) {
-    auto *w=(ap01_window_0041 *)p;++events;
+    auto *w=(ap01_window *)p;++events;
     assert(!ap01_window_unbind(w));assert(!ap01_window_bind(w));
     // Nested timer callbacks must not clear the outer dispatch guard.
     nativeTimer(timerData);assert(w->dispatch_depth==1);
     if(ap01_event_code(e)==0x29)w->win=nullptr;
     assert(!ap01_window_unbind(w));
 }
-static void send(void *target,ap01_window_0041 &w,unsigned code) {
+static void send(void *target,ap01_window &w,unsigned code) {
     alignas(void *) unsigned char data[32]={};
     memcpy(data,&target,sizeof(target));memcpy(data+8,&code,4);
     auto *context=&w;memcpy(data+12,&context,sizeof(context));nativeEvent(data);
 }
 int main() {
-    int root,other;ap01_window_0041 w{};
+    int root,other;ap01_window w{};
     w.win=&root;w.context=&w;w.poll=pollCallback;w.event=eventCallback;
     failTimer=true;assert(!ap01_window_bind(&w));assert(!w.event_root&&!registrations);
     failTimer=false;assert(ap01_window_bind(&w));assert(ap01_window_bind(&w));assert(registrations==1);

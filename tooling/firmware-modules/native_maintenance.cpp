@@ -7,8 +7,8 @@ extern "C" const uint8_t ap01_native_manifest[256];
 #endif
 namespace {
 bool appObservation(const Ap01HttpRequest &request) {
-    return !strcmp(request.method,"GET")&&(!strcmp(request.path,"/api/app/v3/status")||
-        !strcmp(request.path,"/api/app/v3/update/result"));
+    return !strcmp(request.method,"GET")&&(!strcmp(request.path,"/api/app/status")||
+        !strcmp(request.path,"/api/app/update/result"));
 }
 void imageIdentity(JsonDocument &out) {
     out["fw"] = AP01_BASE_ROM_VERSION;
@@ -23,30 +23,30 @@ void imageIdentity(JsonDocument &out) {
 #endif
 }
 void error(Ap01HttpReply &reply, const char *mac, int status, const char *code, const char *stage, bool unknown = false, const char *action = nullptr) {
-    NativeJsonAllocator0041 allocator; JsonDocument out(&allocator);
+    NativeJsonAllocator allocator; JsonDocument out(&allocator);
     out["result"] = unknown ? "unknown" : "rejected";
     out["device_mac"] = mac;
     out["error"] = code; out["stage"] = stage;
     out["action"] = action ? action : unknown ? "query_original_request" : "read_device_status";
     reply.status = status; reply.bytes = "";
-    if (!ap01EncodeJson0041(out, reply.bytes)) {
+    if (!ap01EncodeJson(out, reply.bytes)) {
         reply.status = 503;
         reply.bytes = "{\"result\":\"unknown\",\"error\":\"reply_oom\",\"stage\":\"response\"}";
     }
 }
 bool encode(JsonDocument &doc, Ap01HttpReply &reply, const char *mac) {
-    if (!ap01EncodeJson0041(doc, reply.bytes,4048)) {
+    if (!ap01EncodeJson(doc, reply.bytes,4048)) {
         error(reply,mac, 503, "reply_limit", "response", true); return false;
     }
     return true;
 }
 }
-Ap01Maintenance0041::Ap01Maintenance0041(LittleFSClass &storage,const Ap01MaintenancePort0041 &p,
-    const Ap01MaintenanceBridge0041 &b,const char *identity,uint64_t bootId)
+Ap01Maintenance::Ap01Maintenance(LittleFSClass &storage,const Ap01MaintenancePort &p,
+    const Ap01MaintenanceBridge &b,const char *identity,uint64_t bootId)
     :fs(storage),port(p),bridge(b),boot(bootId) {
     mac[0]=0;if(identity&&strlen(identity)==12)memcpy(mac,identity,13);
 }
-bool Ap01Maintenance0041::begin(uint64_t now) {
+bool Ap01Maintenance::begin(uint64_t now) {
     if(!mac[0])return false;
     if(port.firmware.open) {
         firmware.reset(new(std::nothrow) Ap01Firmware(fs,port.firmware,mac));
@@ -55,7 +55,7 @@ bool Ap01Maintenance0041::begin(uint64_t now) {
     }
     return true;
 }
-bool Ap01Maintenance0041::manualAuth(const Ap01HttpRequest &request, uint64_t now, Ap01HttpReply &reply) {
+bool Ap01Maintenance::manualAuth(const Ap01HttpRequest &request, uint64_t now, Ap01HttpReply &reply) {
     // Maintenance has one executor. No code is cached across requests/rotation.
     if (now < manualRetryAt) {
         error(reply,mac,429,"device_code_rate_limited","manual_auth",false,"wait_30_seconds");
@@ -79,7 +79,7 @@ bool Ap01Maintenance0041::manualAuth(const Ap01HttpRequest &request, uint64_t no
     return true;
 }
 
-Ap01HttpReply Ap01Maintenance0041::handle(const Ap01HttpRequest &request,uint64_t now) {
+Ap01HttpReply Ap01Maintenance::handle(const Ap01HttpRequest &request,uint64_t now) {
     bool observation=!strcmp(request.method,"GET")&&(!strcmp(request.path,"/health")||!strcmp(request.path,"/api/maintenance/status"));
     // ABI 3 pairing calls back through the coordinated VFS. Holding the same
     // non-recursive operation lock here would reject every pairing write.
@@ -95,11 +95,11 @@ Ap01HttpReply Ap01Maintenance0041::handle(const Ap01HttpRequest &request,uint64_
     if(!observation&&!delegated&&!appObservation(request))tickLocked(now);
     return handleLocked(request,now);
 }
-void Ap01Maintenance0041::afterResponse(bool sent){
+void Ap01Maintenance::afterResponse(bool sent){
     if(operationHeld||!port.enterOperation){if(firmware)firmware->afterResponse(sent);}
     if(operationHeld){operationHeld=false;port.leaveOperation(port.context);}
 }
-Ap01HttpReply Ap01Maintenance0041::handleLocked(const Ap01HttpRequest &request,uint64_t now) {
+Ap01HttpReply Ap01Maintenance::handleLocked(const Ap01HttpRequest &request,uint64_t now) {
     Ap01HttpReply reply;
     if(!strncmp(request.path,"/api/app/",9)) {
         if(!manualAuth(request,now,reply))return reply;
@@ -112,8 +112,8 @@ Ap01HttpReply Ap01Maintenance0041::handleLocked(const Ap01HttpRequest &request,u
     bool wifi=!strncmp(request.path,"/api/wifi/",10), diagnostic=!strncmp(request.path,"/api/diagnostic/",16);
     if(wifi||diagnostic) {
         if(!manualAuth(request,now,reply))return reply;
-        return wifi?ap01WifiProfilesHttp0041(port.wifiProfiles,request,mac):
-                    ap01DiagnosticHttp0041(port.diagnostic,request,mac,boot);
+        return wifi?ap01WifiProfilesHttp(port.wifiProfiles,request,mac):
+                    ap01DiagnosticHttp(port.diagnostic,request,mac,boot);
     }
     if(!strncmp(request.path,"/api/pairing",12)) {
         if(bridge.pairing)return bridge.pairing(bridge.context,request,now);
@@ -135,13 +135,13 @@ Ap01HttpReply Ap01Maintenance0041::handleLocked(const Ap01HttpRequest &request,u
         gate.store(firmware->blocksBusiness(),std::memory_order_release);return reply;
     }
     if(!strcmp(request.method,"GET")&&(!strcmp(request.path,"/health")||!strcmp(request.path,"/api/maintenance/status"))) {
-        NativeJsonAllocator0041 allocator;JsonDocument out(&allocator);
+        NativeJsonAllocator allocator;JsonDocument out(&allocator);
         out["device_mac"]=mac;out["fw_target"]=AP01_FIRMWARE_TARGET;out["boot_id"]=boot;imageIdentity(out);
         out["service"]="ap01-maintenance";out["http_port"]=18080;
-        Ap01SupervisorSnapshotV3 appStatus{};
+        Ap01SupervisorSnapshot appStatus{};
         if(port.appStatus){
             port.appStatus(port.context,appStatus);
-            out["business_online"]=appStatus.state==Ap01SupervisorStateV3::Healthy&&!active();
+            out["business_online"]=appStatus.state==Ap01SupervisorState::Healthy&&!active();
         }else {
             out["business_online"]=bridge.online&&bridge.online(bridge.context)&&!active();
         }
@@ -157,10 +157,10 @@ Ap01HttpReply Ap01Maintenance0041::handleLocked(const Ap01HttpRequest &request,u
             runtime["fault"]=uint32_t(status.fault)<8?faults[uint32_t(status.fault)]:"unknown";
             runtime["app_index"]=status.app_index;runtime["sampled_at_ms"]=status.sampled_at;
             auto health=runtime["health"].to<JsonArray>();
-            for(unsigned i=0;i<status.count&&i<AP01_MANIFEST_APPS_V3;++i)health.add(status.health[i]);
+            for(unsigned i=0;i<status.count&&i<AP01_MANIFEST_APPS;++i)health.add(status.health[i]);
             const char *reboots[]={"idle","pending","invoked","failed"};
             auto reboot=uint32_t(status.reboot);
-            runtime["automatic_reboot"]=status.reboot==Ap01RebootStateV3::Pending||status.reboot==Ap01RebootStateV3::Invoked;
+            runtime["automatic_reboot"]=status.reboot==Ap01RebootState::Pending||status.reboot==Ap01RebootState::Invoked;
             runtime["reboot_state"]=reboot<4?reboots[reboot]:"unknown";
             const char *journals[]={"ok","empty","invalid","corrupt","io","unknown","legacy","unsupported"};
             runtime["journal_result"]=status.journal_result<8?journals[status.journal_result]:"not_loaded";
@@ -170,13 +170,13 @@ Ap01HttpReply Ap01Maintenance0041::handleLocked(const Ap01HttpRequest &request,u
     }
     error(reply,mac,404,"unsupported_endpoint","maintenance_router");return reply;
 }
-void Ap01Maintenance0041::tick(uint64_t now) {
+void Ap01Maintenance::tick(uint64_t now) {
     if(port.enterOperation){
         if(operationHeld||!port.leaveOperation||!port.enterOperation(port.context))return;
         tickLocked(now);port.leaveOperation(port.context);return;
     }
     tickLocked(now);
 }
-void Ap01Maintenance0041::tickLocked(uint64_t now) {
+void Ap01Maintenance::tickLocked(uint64_t now) {
     if(firmware){firmware->tick(now);gate.store(firmware->blocksBusiness(),std::memory_order_release);}
 }

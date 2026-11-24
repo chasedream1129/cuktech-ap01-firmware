@@ -38,7 +38,7 @@ python -B tooling/scripts/save-research-checkpoint.py --verify evidence/0055-reu
 4. 候选身份确认后维护独立地址配置，要求原始字节与原件身份完全一致。保留旧目标和 App 合同，只有有证据的布局/续执行变化才写适配。
 5. 先运行静态检查，再执行原厂/候选指令与真实 App 的专项 QEMU 验证，记录替身和未覆盖项。每次报告绑定 ROM、ELF、App、guest、模拟器和传输脚本的摘要。
 
-可复用检查：`test-rom-target.py --target 0055`、`test-rom-migration-0055.py`、`test-stock-screen-count.py`、`test-native-0055-qemu.py`、`build-app-v3-guest-0041.py --target 0055` 和 `test-app-abi-qemu-0041.py --direct-v3`。具体命令及既有 fixture 在上面的 QEMU 报告中。
+可复用检查：`test-rom-target.py --target 0055`、`test-rom-migration-0055.py`、`test-stock-screen-count.py`、`test-native-0055-qemu.py`、`build-app-guest-0041.py --target 0055` 和 `test-app-abi-qemu-0041.py --direct`。具体命令及既有 fixture 在上面的 QEMU 报告中。
 
 ## 已经踩过的坑
 

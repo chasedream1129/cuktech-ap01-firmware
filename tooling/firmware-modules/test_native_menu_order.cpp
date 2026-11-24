@@ -40,26 +40,26 @@ template<class T>T rom(uintptr_t a){
 // Activity flag is the sole direct global ROM write; redirect it for host tests.
 #define AP01_MENU_ACTIVITY() ((void)0)
 #include "native_device_code_menu.cpp"
-const void *ap01DeviceCodeFont0041(bool){return nullptr;}
-const void *ap01DeviceCodeNumberFont0041(){return nullptr;}
-const void *ap01DeviceCodeTitleFont0041(){return nullptr;}
-const void *ap01WifiSsidFont0041(){return nullptr;}
+const void *ap01DeviceCodeFont(bool){return nullptr;}
+const void *ap01DeviceCodeNumberFont(){return nullptr;}
+const void *ap01DeviceCodeTitleFont(){return nullptr;}
+const void *ap01WifiSsidFont(){return nullptr;}
 Ap01VfsOps ap01RomVfs(){return {};}
-namespace ap01_native0041 {bool randomBytes(void *,uint8_t *,size_t){return true;}}
-int ap01DeviceCodeLoad0041(const Ap01VfsOps &,char out[9]){strcpy(out,"01234567");return 0;}
-int ap01DeviceCodeEnsure0041(const Ap01VfsOps &p,bool(*)(void*,uint8_t*,size_t),void*,char out[9]){return ap01DeviceCodeLoad0041(p,out);}
-int ap01DeviceCodeRegenerate0041(const Ap01VfsOps &p,bool(*)(void*,uint8_t*,size_t),void*,char out[9]){return ap01DeviceCodeLoad0041(p,out);}
-int ap01WifiProfilesRead0041(const Ap01WifiProfilesPort &,Ap01WifiProfiles0041 &out){out.count=2;strcpy(out.profiles[0].ssid,"One");strcpy(out.profiles[1].ssid,"Two");return 0;}
-Ap01WifiProfilesPort ap01WifiProfilesNativePort0041(void *,bool(*)(void*)){return {};}
-extern "C" void ap01WifiMenuTrace0041(int,int,int,int,int){}
-extern "C" int ap01WifiSelect0041(const char *){++selections;return 0;}
-extern "C" int ap01WifiSelectionState0041(){return 0;}
+namespace ap01_native {bool randomBytes(void *,uint8_t *,size_t){return true;}}
+int ap01DeviceCodeLoad(const Ap01VfsOps &,char out[9]){strcpy(out,"01234567");return 0;}
+int ap01DeviceCodeEnsure(const Ap01VfsOps &p,bool(*)(void*,uint8_t*,size_t),void*,char out[9]){return ap01DeviceCodeLoad(p,out);}
+int ap01DeviceCodeRegenerate(const Ap01VfsOps &p,bool(*)(void*,uint8_t*,size_t),void*,char out[9]){return ap01DeviceCodeLoad(p,out);}
+int ap01WifiProfilesRead(const Ap01WifiProfilesPort &,Ap01WifiProfiles &out){out.count=2;strcpy(out.profiles[0].ssid,"One");strcpy(out.profiles[1].ssid,"Two");return 0;}
+Ap01WifiProfilesPort ap01WifiProfilesNativePort(void *,bool(*)(void*)){return {};}
+extern "C" void ap01WifiMenuTrace(int,int,int,int,int){}
+extern "C" int ap01WifiSelect(const char *){++selections;return 0;}
+extern "C" int ap01WifiSelectionState(){return 0;}
 int main(){
  page=create(nullptr);Node *window=create(nullptr);Context c;c.page=page;c.window=window;
  void *data[4]={create(page),nullptr,mainList(page,&c),nullptr};values=data;
  void *meta[2]={nullptr,data};userData(page)=meta;userData(window)=state;state[2]=0x1a;state[1]=0x30;
  auto send=[&](int k){keyValue=k;uintptr_t words[4]={(uintptr_t)page,0,0x11,0};event(words);};
- Ap01WifiTrace0041 trace;Ap01WifiTraceSnapshot0041 snapshot;
+ Ap01WifiTrace trace;Ap01WifiTraceSnapshot snapshot;
  assert(trace.read(snapshot)&&snapshot.count==0);
  for(unsigned i=0;i<24;++i)trace.add(i,1,i,i+1,i+2,i+3);
  assert(trace.read(snapshot)&&snapshot.count==16&&!snapshot.dropped);

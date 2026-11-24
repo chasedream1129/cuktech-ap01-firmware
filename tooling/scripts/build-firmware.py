@@ -17,7 +17,7 @@ def main():
     parser.add_argument('--tool-prefix')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--app-source-dir', type=Path, help='Compatibility: package existing audited/linked build')
-    group.add_argument('--boot-app-v3', action='store_true', help='Build resident ABI 3 journal-selected boot platform (retained RAM execution backend; hardware acceptance pending)')
+    group.add_argument('--boot-app', action='store_true', help='Build resident ABI 3 journal-selected boot platform (retained RAM execution backend; hardware acceptance pending)')
     parser.add_argument('--stage', choices=('audit', 'link', 'rom'), default='rom')
     parser.add_argument('--json-header', type=Path, help='Explicit ArduinoJson src override')
     args = parser.parse_args()
@@ -37,7 +37,7 @@ def main():
         out = (args.app_source_dir or args.build_dir or native.ROOT / ('build/' + args.target)).resolve()
         if not args.app_source_dir:
             if args.stage != 'link':
-                audited = native.audit(out, tool, json_header=args.json_header, boot_app_v3=args.boot_app_v3, rom_target=args.target)
+                audited = native.audit(out, tool, json_header=args.json_header, boot_app=args.boot_app, rom_target=args.target)
                 if args.stage == 'audit':
                     print(json.dumps({'passed': True, 'flashable': False,
                         'report': str(out / 'native-core-audit.json'), 'budget': audited['budget']}))

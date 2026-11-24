@@ -1,5 +1,5 @@
 #pragma once
 #include "native_firmware.h"
-int ap01SelectedSlot0041();
-bool ap01InspectSlot0041(unsigned slot, Ap01SlotImage &out);
-int ap01SelectSlot0041(unsigned slot);
+int ap01SelectedSlot();
+bool ap01InspectSlot(unsigned slot, Ap01SlotImage &out);
+int ap01SelectSlot(unsigned slot);

@@ -38,7 +38,7 @@ def main():
         lambda p: p['original'].update(sha256='0' * 64),
         lambda p: p['ui_hook'].update(original_hex='00'),
         lambda p: p['timer_delete'].update(nonnull_tail='0xa008ae62'),
-        lambda p: p['menu_hooks'][0].update(symbol='ap01MenuList0041'),
+        lambda p: p['menu_hooks'][0].update(symbol='ap01MenuList'),
         lambda p: p['unsigned_ota'].update(offset=p['ui_hook']['offset']),
     ):
         bad = deepcopy(profile)

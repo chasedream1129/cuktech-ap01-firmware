@@ -106,8 +106,8 @@ int main(void) {
     ap01_host_poll(&h,6100);settle(&h,&f,6); /* Removing an active set cannot trap input. */
     f.prepare=AP01_ENTER_READY;
     assert(ap01_host_rotate(&h,-1,6200));settle(&h,&f,AP01_STOCK_SCREEN_COUNT+7);
-    assert(ap01_host_api.is_visible(apps,"h"));
-    ap01_host_set_blocked(&h,1);assert(!ap01_host_api.is_visible(apps,"h"));
+    assert(ap01_screens.is_visible(apps,"h"));
+    ap01_host_set_blocked(&h,1);assert(!ap01_screens.is_visible(apps,"h"));
     assert(ap01_host_switch(apps,"a",1,6300)==AP01_HOST_BUSY);
     before=f.polled;ap01_host_poll(&h,6400);assert(f.polled>before);
     ap01_host_set_blocked(&h,0);
@@ -118,7 +118,7 @@ int main(void) {
     assert(ap01_host_replace(apps,apps[0].revision,a,8)==0&&f.left==released+1);
     assert(ap01_host_find(apps,"a")->child==AP01_STOCK_SCREEN_COUNT);
     ap01_host_destroy(&h);assert(!h.app_count&&!apps[0].host);
-    assert(!ap01_host_api.is_visible(apps,"h"));
+    assert(!ap01_screens.is_visible(apps,"h"));
     puts("PASS: two applications, nine roots, stable IDs, atomic set validation, navigation, prepare, focus/escape, hidden polling");
     return 0;
 }

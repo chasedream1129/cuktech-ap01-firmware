@@ -13,7 +13,7 @@ namespace {
 constexpr const char *Stored="/data/e#ap01_wifi.rollback";
 constexpr const char *Temporary="/data/e#ap01_wifi.rollback.new";
 
-int readJournal(void *,Ap01WifiProfile0041 &out){
+int readJournal(void *,Ap01WifiProfile &out){
     auto io=ap01RomVfs();int present=io.exists(io.context,Stored);
     if(!present)return -ENOENT;if(present!=1)return -EIO;
     uint8_t bytes[106]={}; // 10 + maximum SSID32/password64.
@@ -21,9 +21,9 @@ int readJournal(void *,Ap01WifiProfile0041 &out){
     if(n<10||n>106||memcmp(bytes,"WNR1",4)||!bytes[4]||bytes[4]>32||bytes[5]>64||n!=10+bytes[4]+bytes[5])return -EILSEQ;
     unsigned at=n-4;uint32_t check=0;for(unsigned i=0;i<4;++i)check|=uint32_t(bytes[at+i])<<(8*i);
     if(check!=ap01_native_crc32(bytes,at)||memchr(bytes+6,0,bytes[4]+bytes[5]))return -EILSEQ;
-    out=Ap01WifiProfile0041{};memcpy(out.ssid,bytes+6,bytes[4]);memcpy(out.password,bytes+6+bytes[4],bytes[5]);return 0;
+    out=Ap01WifiProfile{};memcpy(out.ssid,bytes+6,bytes[4]);memcpy(out.password,bytes+6+bytes[4],bytes[5]);return 0;
 }
-int journal(void *,const Ap01WifiProfile0041 *old){
+int journal(void *,const Ap01WifiProfile *old){
     auto io=ap01RomVfs();
     if(!old){io.remove(io.context,Stored);return io.exists(io.context,Stored)==0?0:-EIO;}
     unsigned sn=strlen(old->ssid),pn=strlen(old->password);if(!sn||sn>32||pn>64)return -EINVAL;
@@ -32,10 +32,10 @@ int journal(void *,const Ap01WifiProfile0041 *old){
     uint32_t value=ap01_native_crc32(bytes,n-4);for(unsigned i=0;i<4;++i)bytes[n-4+i]=uint8_t(value>>(8*i));
     int result=ROM(AP01_ROM_ADDR(0xa005f8d8),int (*)(const char *,const char *,const void *,uint32_t))("ap01_wifi","rollback.new",bytes,n);
     if(result!=int((n/16+1)*16)||ROM(AP01_ROM_ADDR(0xa005f6d8),int (*)(const char *,const char *,void *,uint32_t))("ap01_wifi","rollback.new",check,sizeof(check))!=int(n)||memcmp(bytes,check,n))return -EIO;
-    io.rename(io.context,Temporary,Stored);Ap01WifiProfile0041 actual;
+    io.rename(io.context,Temporary,Stored);Ap01WifiProfile actual;
     return !readJournal(nullptr,actual)&&!strcmp(actual.ssid,old->ssid)&&!strcmp(actual.password,old->password)?0:-EIO;
 }
-int persist(const Ap01WifiProfile0041 &p){
+int persist(const Ap01WifiProfile &p){
     auto set=ROM(AP01_ROM_ADDR(0xa0061bc2),int (*)(const char *,const char *,const char *));
     auto get=ROM(AP01_ROM_ADDR(0xa00616de),int (*)(const char *,const char *,char *,int));
     char ssid[33]={},password[65]={};
@@ -45,9 +45,9 @@ int persist(const Ap01WifiProfile0041 &p){
        !memchr(ssid,0,sizeof(ssid))||!memchr(password,0,sizeof(password))||strcmp(ssid,p.ssid)||strcmp(password,p.password))return -EIO;
     memset(password,0,sizeof(password));return 0;
 }
-int apply(void *context,const Ap01WifiProfile0041 &p,bool persistent){
+int apply(void *context,const Ap01WifiProfile &p,bool persistent){
     if(persistent&&persist(p))return -EIO;
-    auto current=ap01WifiProfilesNativePort0041(context,nullptr);
+    auto current=ap01WifiProfilesNativePort(context,nullptr);
     char ssid[33]={},password[65]={};
     int got=current.current(context,ssid,sizeof(ssid),password,sizeof(password));
     bool same=!got&&!strcmp(ssid,p.ssid)&&!strcmp(password,p.password);memset(password,0,sizeof(password));
@@ -66,6 +66,6 @@ bool online(void *,const char *target){
     ROM(AP01_ROM_ADDR(0xa0026888),int (*)(int))(fd);return good;
 }
 }
-Ap01WifiSwitchPort0041 ap01WifiSwitchNativePort0041(void *context,bool (*busy)(void *)){
-    return {context,ap01WifiProfilesNativePort0041(context,busy),apply,online,journal,readJournal};
+Ap01WifiSwitchPort ap01WifiSwitchNativePort(void *context,bool (*busy)(void *)){
+    return {context,ap01WifiProfilesNativePort(context,busy),apply,online,journal,readJournal};
 }

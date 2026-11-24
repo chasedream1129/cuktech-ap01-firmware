@@ -124,7 +124,7 @@ Ap01VfsOps ap01RomVfs() {
     return {nullptr, prepare, openFile, closeFile, readFile, writeFile, seekFile,
             fileSize, exists, mkdirPath, removeFile, renameFile, statFs};
 }
-int ap01DiagnosticFile0041(void *, const char *path, uint32_t offset, uint8_t *bytes,
+int ap01DiagnosticFile(void *, const char *path, uint32_t offset, uint8_t *bytes,
                            unsigned length, uint32_t *total) {
     bool log = !strcmp(path,"/dev/ramlog");
     if (offset > INT32_MAX || (log && offset)) return -22;

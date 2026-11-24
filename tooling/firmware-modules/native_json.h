@@ -5,7 +5,7 @@
 
 // Request-local replacement for ArduinoJson's writable DefaultAllocator
 // singleton. A document must be destroyed before this stack object.
-class NativeJsonAllocator0041 : public ArduinoJson::Allocator {
+class NativeJsonAllocator : public ArduinoJson::Allocator {
 public:
     void *allocate(size_t n) override { return malloc(n); }
     void deallocate(void *p) override { free(p); }
@@ -14,7 +14,7 @@ public:
 
 // ArduinoJson's String writer clears the destination (discarding reserve) and
 // its byte count can omit a failed final flush. Keep our reserve and check both.
-inline bool ap01EncodeJson0041(const ArduinoJson::JsonDocument &doc,String &out,size_t limit=SIZE_MAX){
+inline bool ap01EncodeJson(const ArduinoJson::JsonDocument &doc,String &out,size_t limit=SIZE_MAX){
     out=String();size_t expected=ArduinoJson::measureJson(doc);
     if(doc.overflowed()||expected>limit||!out.reserve(expected))return false;
     struct Sink {

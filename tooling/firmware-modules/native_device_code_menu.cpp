@@ -40,7 +40,7 @@ struct Context {
 static_assert(offsetof(Context,code)==17&&offsetof(Context,wifiPhase)==40,"0041 menu probe ABI");
 #endif
 __attribute__((section(".ap01_menu_budget"),used))
-static const uint32_t menuBudget[]={sizeof(Context),sizeof(WifiRow),sizeof(Ap01WifiProfiles0041),9};
+static const uint32_t menuBudget[]={sizeof(Context),sizeof(WifiRow),sizeof(Ap01WifiProfiles),9};
 void *&userData(Object object) { return *(void **)((uint8_t *)object + 0x10); }
 Object child(Object object, int index) {
     return AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa00dcee4), Object (*)(Object, int))(object, index);
@@ -56,7 +56,7 @@ void text(Object label, const char *value) {
 }
 void font(Object label, bool selected, bool number = false) {
     AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa019d0ae), void (*)(Object, const void *))
-        (label, number ? ap01DeviceCodeNumberFont0041() : ap01DeviceCodeFont0041(selected));
+        (label, number ? ap01DeviceCodeNumberFont() : ap01DeviceCodeFont(selected));
 }
 void color(Object object, uint32_t value) {
     AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa019cd48), void (*)(Object, uint32_t))(object, value);
@@ -129,12 +129,12 @@ Object codeList(Object parent, Context &context) {
     return list;
 }
 Object wifiList(Object parent,Context &context) {
-    auto snapshot=std::unique_ptr<Ap01WifiProfiles0041>(new(std::nothrow) Ap01WifiProfiles0041);
-    bool loaded=snapshot&&!ap01WifiProfilesRead0041(ap01WifiProfilesNativePort0041(nullptr,nullptr),*snapshot);
+    auto snapshot=std::unique_ptr<Ap01WifiProfiles>(new(std::nothrow) Ap01WifiProfiles);
+    bool loaded=snapshot&&!ap01WifiProfilesRead(ap01WifiProfilesNativePort(nullptr,nullptr),*snapshot);
     context.wifiReadError=!loaded;
     unsigned count=loaded?snapshot->count:0;
-    int phase=ap01WifiSelectionState0041();
-    if(loaded&&((phase>=Ap01WifiSwitch0041::Queued&&phase<=Ap01WifiSwitch0041::Restoring)||phase==Ap01WifiSwitch0041::ResultUnknown))
+    int phase=ap01WifiSelectionState();
+    if(loaded&&((phase>=Ap01WifiSwitch::Queued&&phase<=Ap01WifiSwitch::Restoring)||phase==Ap01WifiSwitch::ResultUnknown))
         for(unsigned i=0;i<count;++i)snapshot->profiles[i].current=false;
     std::unique_ptr<WifiRow[]> names(count?new(std::nothrow) WifiRow[count]:nullptr);
     if(count&&!names)return nullptr;
@@ -150,7 +150,7 @@ Object wifiList(Object parent,Context &context) {
         font(child(row,0),false,i<count);
         if(i<count){
             Object label=child(row,0);
-            AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa019d0ae),void (*)(Object,const void *))(label,ap01WifiSsidFont0041());
+            AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa019d0ae),void (*)(Object,const void *))(label,ap01WifiSsidFont());
             // 0041 lv_label_t recovered at a0092022/a0091f8a: mode is
             // low4 bits at5c, static-text bit4. New labels have no animation
             // or DOT allocation; CLIP4 gives a bounded single line.
@@ -173,16 +173,16 @@ void wifiPoll(void *timer) {
     if(!context)return;
     if(!context->submenu)return;
     if(!context->wifi)return;
-    int phase=ap01WifiSelectionState0041();if(phase==context->wifiPhase)return;
+    int phase=ap01WifiSelectionState();if(phase==context->wifiPhase)return;
     context->wifiPhase=phase;auto data=pageData(*context);if(!data)return;
-    const char *title=phase==Ap01WifiSwitch0041::Queued||phase==Ap01WifiSwitch0041::Connecting||phase==Ap01WifiSwitch0041::Saving?"\u8fde\u63a5\u4e2d":
-        phase==Ap01WifiSwitch0041::Restoring?"\u6b63\u5728\u6062\u590d":
-        phase==Ap01WifiSwitch0041::Failed?"\u5207\u6362\u5931\u8d25":
-        phase==Ap01WifiSwitch0041::RecoveryFailed?"\u6062\u590d\u5931\u8d25":
-        phase==Ap01WifiSwitch0041::ResultUnknown?"\u7ed3\u679c\u5f85\u786e\u8ba4":"Wi-Fi";
+    const char *title=phase==Ap01WifiSwitch::Queued||phase==Ap01WifiSwitch::Connecting||phase==Ap01WifiSwitch::Saving?"\u8fde\u63a5\u4e2d":
+        phase==Ap01WifiSwitch::Restoring?"\u6b63\u5728\u6062\u590d":
+        phase==Ap01WifiSwitch::Failed?"\u5207\u6362\u5931\u8d25":
+        phase==Ap01WifiSwitch::RecoveryFailed?"\u6062\u590d\u5931\u8d25":
+        phase==Ap01WifiSwitch::ResultUnknown?"\u7ed3\u679c\u5f85\u786e\u8ba4":"Wi-Fi";
     text(data[0],context->wifiReadError?"\u8bfb\u53d6\u5931\u8d25":title);
-    if(phase==Ap01WifiSwitch0041::Connected||phase==Ap01WifiSwitch0041::Failed){
-        auto port=ap01WifiProfilesNativePort0041(nullptr,nullptr);char ssid[33]={},password[65]={};
+    if(phase==Ap01WifiSwitch::Connected||phase==Ap01WifiSwitch::Failed){
+        auto port=ap01WifiProfilesNativePort(nullptr,nullptr);char ssid[33]={},password[65]={};
         if(port.current(nullptr,ssid,sizeof(ssid),password,sizeof(password)))return;
         memset(password,0,sizeof(password));
         for(unsigned i=0;i<context->wifiCount;++i){
@@ -200,8 +200,8 @@ void select(Context &context, Object list, unsigned previous, unsigned next) {
     if (context.submenu || next == 6 || next == 7) font(newLabel, true, context.wifi ? next<context.wifiCount : context.submenu ? next==0 : next==7);
     else AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa019d0ae), void (*)(Object, const void *))(newLabel, (void *)AP01_ROM_ADDR(0xa055fb7c));
     if(context.wifi) {
-        if(previous<context.wifiCount)AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa019d0ae),void (*)(Object,const void *))(oldLabel,ap01WifiSsidFont0041());
-        if(next<context.wifiCount)AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa019d0ae),void (*)(Object,const void *))(newLabel,ap01WifiSsidFont0041());
+        if(previous<context.wifiCount)AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa019d0ae),void (*)(Object,const void *))(oldLabel,ap01WifiSsidFont());
+        if(next<context.wifiCount)AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa019d0ae),void (*)(Object,const void *))(newLabel,ap01WifiSsidFont());
     }
     Object oldArrow = child(oldRow, 1), newArrow = child(newRow, 1);
     unsigned back = context.wifi ? context.wifiCount : context.submenu ? 2 : 8;
@@ -231,12 +231,12 @@ bool replaceList(Context &context, bool submenu, bool wifi=false) {
     context.submenu=submenu;context.wifi=wifi;context.selected=0;
     text(data[0], "");
     if (submenu) AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa019d0ae), void (*)(Object, const void *))
-        (data[0], ap01DeviceCodeTitleFont0041());
+        (data[0], ap01DeviceCodeTitleFont());
     else AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa019d0ae), void (*)(Object, const void *))(data[0], (void *)AP01_ROM_ADDR(0xa02548d4));
     text(data[0],wifi?"Wi-Fi":submenu?"\u8bbe\u5907\u7801":"\u8bbe\u7f6e");
     select(context,next,0,wifi?0:submenu?1:returnIndex);
     if(!submenu)context.networks.reset();
-    ap01WifiMenuTrace0041(Ap01WifiTrace0041::MenuReplace,submenu,wifi,children(next),context.selected);
+    ap01WifiMenuTrace(Ap01WifiTrace::MenuReplace,submenu,wifi,children(next),context.selected);
     destroy(previous); resetTimer(data); return true;
 }
 void event(void *raw) {
@@ -262,7 +262,7 @@ void event(void *raw) {
     AP01_MENU_ACTIVITY();
     int key = AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa00d8af6), int (*)(void *))(raw);
     if (AP01_MENU_ROM_FN(AP01_ROM_ADDR(0xa00a769a), int (*)())()) {
-        ap01WifiMenuTrace0041(Ap01WifiTrace0041::WakeConsumed,key,context->selected,context->wifi,context->submenu);return;
+        ap01WifiMenuTrace(Ap01WifiTrace::WakeConsumed,key,context->selected,context->wifi,context->submenu);return;
     }
     if (!context->submenu) context->selected = state[1] >= 0x30 && state[1] <= 0x38 ? state[1] - 0x30 : 0;
     unsigned selected=context->selected,count=context->wifi?context->wifiCount+1:context->submenu?3:9;
@@ -271,13 +271,13 @@ void event(void *raw) {
         int next = int(selected) + (key == 0x13 ? 1 : -1);
         if (next < int(first)) next = count - 1;
         else if (unsigned(next) >= count) next = first;
-        ap01WifiMenuTrace0041(Ap01WifiTrace0041::MenuKey,key,selected,next,count);
+        ap01WifiMenuTrace(Ap01WifiTrace::MenuKey,key,selected,next,count);
         select(*context, data[2], selected, unsigned(next));
         if (!context->submenu) state[1] = uint8_t(0x30 + context->selected);
         resetTimer(data); return;
     }
-    if (key != 10) { ap01WifiMenuTrace0041(Ap01WifiTrace0041::MenuForward,key,selected,count,state[2]);original(raw); return; }
-    ap01WifiMenuTrace0041(Ap01WifiTrace0041::MenuKey,key,selected,selected,count);
+    if (key != 10) { ap01WifiMenuTrace(Ap01WifiTrace::MenuForward,key,selected,count,state[2]);original(raw); return; }
+    ap01WifiMenuTrace(Ap01WifiTrace::MenuKey,key,selected,selected,count);
     // The stock long-press handler consumes the following Enter with this flag.
     if (*((uint8_t *)context->window + 100)) {
         *((uint8_t *)context->window + 100) = 0; resetTimer(data); return;
@@ -290,8 +290,8 @@ void event(void *raw) {
         }
         if(selected==8){state[1]=0x36;original(raw);return;}
         auto io = ap01RomVfs();
-        int result = context->uncertain ? ap01DeviceCodeLoad0041(io, context->code) :
-            ap01DeviceCodeEnsure0041(io, ap01_native0041::randomBytes, nullptr, context->code);
+        int result = context->uncertain ? ap01DeviceCodeLoad(io, context->code) :
+            ap01DeviceCodeEnsure(io, ap01_native::randomBytes, nullptr, context->code);
         context->uncertain = result == -115 || (context->uncertain && result != 0);
         if (result) memset(context->code, 0, sizeof(context->code));
         replaceList(*context, true); return;
@@ -300,10 +300,10 @@ void event(void *raw) {
         if(selected==context->wifiCount){
             if(replaceList(*context,false))state[1]=0x37;
         }else{
-            int result=context->wifiTimer?ap01WifiSelect0041(context->networks[selected].ssid):-12;
-            int phase=ap01WifiSelectionState0041();
-            ap01WifiMenuTrace0041(Ap01WifiTrace0041::WifiSelect,selected,context->wifiCount,result,phase);
-            bool inFlight=(phase>=Ap01WifiSwitch0041::Queued&&phase<=Ap01WifiSwitch0041::Restoring)||phase==Ap01WifiSwitch0041::ResultUnknown;
+            int result=context->wifiTimer?ap01WifiSelect(context->networks[selected].ssid):-12;
+            int phase=ap01WifiSelectionState();
+            ap01WifiMenuTrace(Ap01WifiTrace::WifiSelect,selected,context->wifiCount,result,phase);
+            bool inFlight=(phase>=Ap01WifiSwitch::Queued&&phase<=Ap01WifiSwitch::Restoring)||phase==Ap01WifiSwitch::ResultUnknown;
             if(result&&!(result==-16&&inFlight))text(data[0],"\u5207\u6362\u5931\u8d25");
             else{context->wifiPhase=-1;wifiPoll(context->wifiTimer);}
         }
@@ -315,8 +315,8 @@ void event(void *raw) {
     }
     if (selected == 1) {
         auto io = ap01RomVfs();
-        int result = context->uncertain ? ap01DeviceCodeLoad0041(io, context->code) :
-            ap01DeviceCodeRegenerate0041(io, ap01_native0041::randomBytes, nullptr, context->code);
+        int result = context->uncertain ? ap01DeviceCodeLoad(io, context->code) :
+            ap01DeviceCodeRegenerate(io, ap01_native::randomBytes, nullptr, context->code);
         context->uncertain = result == -115 || (context->uncertain && result != 0);
         if (!result) text(child(child(data[2], 0), 0), context->code);
         else {
@@ -329,7 +329,7 @@ void event(void *raw) {
 }
 }
 
-extern "C" void *ap01SettingsList0041(void *parent) {
+extern "C" void *ap01SettingsList(void *parent) {
     auto context = new(std::nothrow) Context;
     Object list = mainList(parent, context);
     if (!context) return list;
@@ -340,7 +340,7 @@ extern "C" void *ap01SettingsList0041(void *parent) {
     return list;
 }
 
-extern "C" void ap01SettingsRegister0041(void *object, void (*callback)(void *), unsigned filter, void *user) {
+extern "C" void ap01SettingsRegister(void *object, void (*callback)(void *), unsigned filter, void *user) {
     if ((uintptr_t)callback != AP01_ROM_ADDR(0xa00fd1ac)) { registerEvent(object, callback, filter, user); return; }
     // Registration can precede construction of the settings page. Resolve its
     // context through the live native page/list when each event is dispatched.

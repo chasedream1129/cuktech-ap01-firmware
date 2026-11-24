@@ -1,7 +1,7 @@
 """S1 offline experiment: normalize internal pointers and execute at two RV32 bases.
 
 Requires pyelftools==0.32 and unicorn==2.1.4. Parses trusted compiler ELF on the
-host only; no APX2 format, production loader, firmware addresses or device I/O.
+host only; no APP_PACKAGE format, production loader, firmware addresses or device I/O.
 """
 from collections import Counter
 from pathlib import Path
@@ -287,7 +287,7 @@ def main():
                    'execution_results': checks, 'negative_checks': rejected,
                    'limitations': ['Synthetic addresses; no 0041 RAM/cache/interrupt evidence',
                                    'Small fixture only; no real App lifecycle or peak RAM proof',
-                                   'No APX2 wire format or untrusted ELF parsing on device']})
+                                   'No APP_PACKAGE wire format or untrusted ELF parsing on device']})
     native.write_json(out / 'load-report.json', report)
     print(json.dumps(report))
 

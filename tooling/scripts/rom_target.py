@@ -4,8 +4,8 @@ import hashlib
 import json
 
 ROOT = Path(__file__).resolve().parents[2]
-MENU_SYMBOLS = ('ap01MenuRegisterOne0041', 'ap01MenuRegisterTwo0041',
-                'ap01MenuRegisterThree0041', 'ap01MenuList0041')
+MENU_SYMBOLS = ('ap01MenuRegisterOne', 'ap01MenuRegisterTwo',
+                'ap01MenuRegisterThree', 'ap01MenuList')
 BASELINES = {
     '0055': (6389800, '0d4a2c10314e984e8425f77385f3be89ebe33937eaa711938fda8f318a909bb7'),
 }

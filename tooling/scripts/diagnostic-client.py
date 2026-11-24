@@ -18,7 +18,7 @@ def request(host, token, mac, operation, body=None):
         if response.status != 200:
             raise ValueError('unexpected HTTP status')
         value = json.loads(response.read(8192))
-    if value.get('device_mac') != mac or value.get('protocol') != 'ap01-diagnostic-0041-v1':
+    if value.get('device_mac') != mac or value.get('protocol') != 'ap01-diagnostic':
         raise ValueError('device identity or protocol mismatch')
     return value
 

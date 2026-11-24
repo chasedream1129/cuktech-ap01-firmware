@@ -6,12 +6,12 @@
 #define ROM(address,type) ((type)(uintptr_t)(address))
 #endif
 #ifdef __riscv
-static_assert(sizeof(ap01_page_tag_0041)==20&&sizeof(ap01_image_0041)==24,"0041 RV32 ABI");
+static_assert(sizeof(ap01_page_tag)==20&&sizeof(ap01_image)==24,"0041 RV32 ABI");
 
 /* Power1's stock DELETE callback passes its optional, uncreated timer to
    lv_timer_delete. The builder redirects that entry here; non-NULL calls
    replay its exact 8-byte prologue and continue at the untouched ROM tail. */
-extern "C" __attribute__((naked,used)) void ap01TimerDelete0041(void *) {
+extern "C" __attribute__((naked,used)) void ap01TimerDelete(void *) {
     __asm__ volatile(
         "beqz a0, 1f\n"
         "addi sp, sp, -16\n"
@@ -62,7 +62,7 @@ static void *label(void *parent,const char *text,int x,int y) {
     align(obj,1,x,y);return obj;
 }
 static void image_event(void *event) {
-    auto *s=(ap01_surface_0041 *)ap01_event_context(event);if(!s)return;
+    auto *s=(ap01_surface *)ap01_event_context(event);if(!s)return;
     unsigned code=ap01_event_code(event);
     if(code==0x29) {
         ROM(AP01_ROM_ADDR(0xa00890e8),void (*)(const void *))(&s->descriptor);
@@ -73,12 +73,12 @@ static void image_event(void *event) {
         notification[3]=(uint32_t)(uintptr_t)s->draw_context;s->drawn(notification);
     }
 }
-static void retire(ap01_surface_0041 *s) {
+static void retire(ap01_surface *s) {
     if(!s)return;
     if(s->image){ROM(AP01_ROM_ADDR(0xa00890e8),void (*)(const void *))(&s->descriptor);destroy(s->image);}
     delete[] s->bytes;memset(s,0,sizeof(*s));
 }
-static int present(ap01_surface_0041 *s,void *parent,const uint8_t *pixels,const uint16_t *palette,
+static int present(ap01_surface *s,void *parent,const uint8_t *pixels,const uint16_t *palette,
                    uint32_t generation,void (*cb)(void *),void *ctx) {
     if(!s||!parent||!pixels||!palette)return 0;
     uintptr_t cache=*(volatile uint32_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc9698);
@@ -94,38 +94,38 @@ static int present(ap01_surface_0041 *s,void *parent,const uint8_t *pixels,const
         s->drawn=cb;s->draw_context=ctx;
         ROM(AP01_ROM_ADDR(0xa01ad654),void (*)(void *,void (*)(void *),unsigned,void *))(s->image,image_event,0,s);}
     ROM(AP01_ROM_ADDR(0xa00890e8),void (*)(const void *))(&s->descriptor);
-    ap01_image_0041 old=s->descriptor;
+    ap01_image old=s->descriptor;
     s->descriptor={{0x19,0x09,0,320,240,160,0},38464,candidate,nullptr};
-    ROM(AP01_ROM_ADDR(0xa00ed560),void (*)(void *,const ap01_image_0041 *))(s->image,&s->descriptor);
+    ROM(AP01_ROM_ADDR(0xa00ed560),void (*)(void *,const ap01_image *))(s->image,&s->descriptor);
     if(*(const void **)((uint8_t *)s->image+0x2c)!=&s->descriptor||
        *(uint32_t *)((uint8_t *)s->image+0x3c)!=320||*(uint32_t *)((uint8_t *)s->image+0x40)!=240) {
         s->descriptor=old;
         ROM(AP01_ROM_ADDR(0xa00890e8),void (*)(const void *))(&s->descriptor);
-        if(old.data)ROM(AP01_ROM_ADDR(0xa00ed560),void (*)(void *,const ap01_image_0041 *))(s->image,&s->descriptor);
+        if(old.data)ROM(AP01_ROM_ADDR(0xa00ed560),void (*)(void *,const ap01_image *))(s->image,&s->descriptor);
         else {destroy(s->image);s->image=nullptr;}
         delete[] candidate;return 0;
     }
     delete[] s->bytes;s->bytes=candidate;s->generation=generation;return 1;
 }
-extern "C" const ap01_lvgl_api_0041 ap01_lvgl_0041={1,sizeof(ap01_lvgl_api_0041),create,destroy,size,align,hide,label,present,retire,draw,text,background,text_color,text_font};
+extern "C" const ap01_lvgl_api ap01_lvgl={1,sizeof(ap01_lvgl_api),create,destroy,size,align,hide,label,present,retire,draw,text,background,text_color,text_font};
 extern "C" unsigned ap01_event_code(void *e){return *(uint32_t *)((uint8_t *)e+8)&0xffff7fff;}
 extern "C" unsigned ap01_event_key(void *e){return ROM(AP01_ROM_ADDR(0xa00d8af6),unsigned (*)(void *))(e);}
 extern "C" void *ap01_event_context(void *e){void *context;memcpy(&context,(uint8_t *)e+12,sizeof(context));return context;}
 extern "C" void *ap01_event_target(void *e){return *(void **)e;}
-extern "C" unsigned ap01_window_active(ap01_window_0041 *w){return ROM(AP01_ROM_ADDR(0xa00b2ff4),unsigned (*)(void *))(w->win);}
-extern "C" int ap01_window_visible(ap01_window_0041 *w){return w->win&&!*(volatile uint8_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc4053)&&
+extern "C" unsigned ap01_window_active(ap01_window *w){return ROM(AP01_ROM_ADDR(0xa00b2ff4),unsigned (*)(void *))(w->win);}
+extern "C" int ap01_window_visible(ap01_window *w){return w->win&&!*(volatile uint8_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc4053)&&
     *(volatile uint32_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc95bc)==*(uint32_t *)((uint8_t *)w->win+0x30)&&!*((uint8_t *)w->win+0x4d);}
-extern "C" int ap01_window_awake(ap01_window_0041 *w){return ap01_window_visible(w)&&*(volatile uint8_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc4039)==1;}
-extern "C" int ap01_window_idle(ap01_window_0041 *w){return w->win&&*((uint8_t *)w->win+0x4c);}
+extern "C" int ap01_window_awake(ap01_window *w){return ap01_window_visible(w)&&*(volatile uint8_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc4039)==1;}
+extern "C" int ap01_window_idle(ap01_window *w){return w->win&&*((uint8_t *)w->win+0x4c);}
 extern "C" void ap01_window_activity(void){*(volatile uint8_t *)(uintptr_t)AP01_ROM_ADDR(0x62fc403a)=1;}
 extern "C" void ap01_window_wake(void){ROM(AP01_ROM_ADDR(0xa00a769a),int (*)())();ap01_window_activity();}
-extern "C" void *ap01_window_child(ap01_window_0041 *w,unsigned index){return ROM(AP01_ROM_ADDR(0xa00dcee4),void *(*)(void *,int))(w->win,index);}
-static unsigned active(void *p){return ap01_window_active((ap01_window_0041 *)p);}
-static int idle(void *p){return ap01_window_idle((ap01_window_0041 *)p);}
-static int available(void *p){return ap01_window_awake((ap01_window_0041 *)p);}
-static void slide(void *p,unsigned child,unsigned direction){auto *w=(ap01_window_0041 *)p;ROM(AP01_ROM_ADDR(0xa00b3106),void (*)(void *,int,int))(w->win,child,direction);}
+extern "C" void *ap01_window_child(ap01_window *w,unsigned index){return ROM(AP01_ROM_ADDR(0xa00dcee4),void *(*)(void *,int))(w->win,index);}
+static unsigned active(void *p){return ap01_window_active((ap01_window *)p);}
+static int idle(void *p){return ap01_window_idle((ap01_window *)p);}
+static int available(void *p){return ap01_window_awake((ap01_window *)p);}
+static void slide(void *p,unsigned child,unsigned direction){auto *w=(ap01_window *)p;ROM(AP01_ROM_ADDR(0xa00b3106),void (*)(void *,int,int))(w->win,child,direction);}
 static void edge(void *p,unsigned source,unsigned target) {
-    auto *w=(ap01_window_0041 *)p;
+    auto *w=(ap01_window *)p;
     if(source==7){void *pet=ap01_window_child(w,7);auto *state=*(void **)(*(uintptr_t *)((uint8_t *)pet+0x10)+4);
         auto *gif=*(uint8_t **)state;ROM(AP01_ROM_ADDR(0xa008bd16),void (*)(void *))(*(void **)(gif+0x60));}
     if(target==6) {
@@ -138,8 +138,8 @@ static void edge(void *p,unsigned source,unsigned target) {
             (*(void **)(state+4),format,fields[0]&255,(fields[0]>>8)&255,fields[0]>>24);
     }
 }
-extern "C" ap01_screen_port ap01_window_port(ap01_window_0041 *w){return {w,active,idle,available,slide,edge};}
-extern "C" int ap01_window_mount(ap01_window_0041 *w,ap01_screen_slot *slots,ap01_page_0041 *pages,unsigned count) {
+extern "C" ap01_screen_port ap01_window_port(ap01_window *w){return {w,active,idle,available,slide,edge};}
+extern "C" int ap01_window_mount(ap01_window *w,ap01_screen_slot *slots,ap01_page *pages,unsigned count) {
     if(!w||!w->win||!slots||!pages||!count)return 0;
     unsigned before=ROM(AP01_ROM_ADDR(0xa00dd144),unsigned (*)(void *))(w->win),made=0;
     if(before<AP01_STOCK_SCREEN_COUNT)return 0;
@@ -158,19 +158,19 @@ extern "C" int ap01_window_mount(ap01_window_0041 *w,ap01_screen_slot *slots,ap0
     while(made){--made;destroy(slots[made].root);slots[made].root=nullptr;}
     return 0;
 }
-extern "C" void *ap01_window_overlay(ap01_window_0041 *w) {
+extern "C" void *ap01_window_overlay(ap01_window *w) {
     void *obj=create(ap01_window_child(w,ap01_window_active(w)));if(!obj)return nullptr;
     style(obj);ROM(AP01_ROM_ADDR(0xa00d8f7c),void (*)(void *,uint32_t))(obj,(1u<<17)|(1u<<18));align(obj,1,0,0);hide(obj,1);return obj;
 }
-extern "C" void ap01_window_unmount(ap01_screen_slot *slots,ap01_page_0041 *pages,unsigned count) {
+extern "C" void ap01_window_unmount(ap01_screen_slot *slots,ap01_page *pages,unsigned count) {
     while(count){--count;retire(&pages[count].surface);destroy(slots[count].root);slots[count].root=nullptr;}
 }
 static void timer(void *t){
-    ap01_window_0041 *w;memcpy(&w,(uint8_t *)t+12,sizeof(w));
+    ap01_window *w;memcpy(&w,(uint8_t *)t+12,sizeof(w));
     if(w&&w->poll){++w->dispatch_depth;w->poll(w->context);--w->dispatch_depth;}
 }
 static void event(void *e){
-    auto *w=(ap01_window_0041 *)ap01_event_context(e);if(!w)return;
+    auto *w=(ap01_window *)ap01_event_context(e);if(!w)return;
     bool deleting=ap01_event_code(e)==0x29&&ap01_event_target(e)==w->event_root;
     ++w->dispatch_depth;
     if(w->event)w->event(w->context,e);
@@ -184,7 +184,7 @@ extern "C" void *ap01_window_find(void (*poll)(void *)) {
     if(list[0]!=24)return nullptr;
     for(auto *t=(uint8_t *)list[1];t;t=*(uint8_t **)(t+28)) {
         if(*(void (**)(void *))(t+8)!=timer)continue;
-        auto *w=*(ap01_window_0041 **)(t+12);
+        auto *w=*(ap01_window **)(t+12);
         if(w&&w->timer==t&&w->poll==poll)return w->context;
     }
     return nullptr;
@@ -196,12 +196,12 @@ extern "C" void *ap01_window_services(void) {
     if(list[0]!=24)return nullptr;
     for(auto *t=(uint8_t *)list[1];t;t=*(uint8_t **)(t+28)) {
         if(*(void (**)(void *))(t+8)!=timer)continue;
-        auto *w=*(ap01_window_0041 **)(t+12);
+        auto *w=*(ap01_window **)(t+12);
         if(w&&w->timer==t&&w->services)return w->services;
     }
     return nullptr;
 }
-extern "C" int ap01_window_bind(ap01_window_0041 *w) {
+extern "C" int ap01_window_bind(ap01_window *w) {
     if(!w||!w->win||!w->event||!w->poll)return 0;
     if(w->dispatch_depth)return 0;
     if(w->event_root)return w->event_root==w->win;
@@ -234,11 +234,11 @@ static unsigned stock_bindings(void *win,int remove) {
     return count;
 }
 extern "C" unsigned ap01_window_binding_count(void *win){return stock_bindings(win,0);}
-extern "C" void ap01_window_detach(ap01_window_0041 *w){
+extern "C" void ap01_window_detach(ap01_window *w){
     if(w->win&&(*(uint16_t *)((uint8_t *)w->win+0x2a)&0x1000))stock_bindings(w->win,1);
     w->win=nullptr;
 }
-extern "C" int ap01_window_unbind(ap01_window_0041 *w){
+extern "C" int ap01_window_unbind(ap01_window *w){
     if(!w||w->event_root||w->dispatch_depth)return 0;
     if(w->timer)ROM(AP01_ROM_ADDR(0xa008ae58),void (*)(void *))(w->timer);
     w->timer=nullptr;w->win=nullptr;return 1;

@@ -1,12 +1,12 @@
-#ifndef AP01_SCREEN_HOST_0041_H
-#define AP01_SCREEN_HOST_0041_H
+#ifndef AP01_SCREEN_HOST_H
+#define AP01_SCREEN_HOST_H
 #include <stddef.h>
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define AP01_SCREEN_ABI_0041 1u
+#define AP01_SCREEN_ABI 1u
 #define AP01_SCREEN_ID_BYTES 65u
 /* Bounded transaction scratch space; actual slots are supplied by the caller. */
 #define AP01_SCREEN_SET_LIMIT 32u
@@ -87,15 +87,15 @@ void ap01_host_set_blocked(ap01_screen_host *,int blocked);
 int ap01_host_is_visible(ap01_screen_app *,const char *id);
 void ap01_host_retire(ap01_screen_app *);
 void ap01_host_destroy(ap01_screen_host *);
-typedef struct ap01_host_api_0041 {
+typedef struct ap01_host_api {
     uint32_t abi_version,struct_bytes;
     int (*replace_screen_set)(ap01_screen_app *,uint32_t,const ap01_screen_desc *,unsigned);
     ap01_screen_slot *(*find_screen)(ap01_screen_app *,const char *);
     int (*request_switch_to)(ap01_screen_app *,const char *,unsigned,uint32_t);
     int (*enter_ready)(ap01_screen_host *,uint32_t,int);
     int (*is_visible)(ap01_screen_app *,const char *);
-} ap01_host_api_0041;
-extern const ap01_host_api_0041 ap01_host_api;
+} ap01_host_api;
+extern const ap01_host_api ap01_screens;
 #ifdef __cplusplus
 }
 #endif

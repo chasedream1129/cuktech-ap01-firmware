@@ -8,7 +8,7 @@ struct Fake {
     char current[33]="Old", password[65]="synthetic-old";
     bool ip=false,journalPresent=false,corrupt=false,blocked=false,failTrial=false,failPersist=false,failRestore=false,failClear=false;
     unsigned applies=0,persists=0,journals=0,clears=0;
-    Ap01WifiProfile0041 old;
+    Ap01WifiProfile old;
     std::vector<int> stages,results;
     static void trace(void *p,int stage,int result,int){auto &f=*(Fake*)p;f.stages.push_back(stage);f.results.push_back(result);}
     std::vector<uint8_t> bytes=std::vector<uint8_t>(114);
@@ -21,19 +21,19 @@ struct Fake {
     static int currentRead(void *p,char *s,unsigned,char *pw,unsigned){auto &f=*(Fake*)p;strcpy(s,f.current);strcpy(pw,f.password);return 0;}
     static int load(void *p,uint8_t *b,unsigned n){auto &f=*(Fake*)p;assert(n>=f.bytes.size());memcpy(b,f.bytes.data(),f.bytes.size());return f.bytes.size();}
     static bool busy(void *p){return ((Fake*)p)->blocked;}
-    static int apply(void *p,const Ap01WifiProfile0041 &v,bool persistent){auto &f=*(Fake*)p;++f.applies;
+    static int apply(void *p,const Ap01WifiProfile &v,bool persistent){auto &f=*(Fake*)p;++f.applies;
         if(persistent){++f.persists;if(f.failPersist){f.failPersist=false;return -EIO;}}
         if(!strcmp(v.ssid,"New")&&f.failTrial)return -EIO;
         if(!strcmp(v.ssid,"Old")&&f.failRestore)return -EIO;
         strcpy(f.current,v.ssid);strcpy(f.password,v.password);return 0;}
     static bool online(void *p,const char *s){auto &f=*(Fake*)p;return f.ip&&!strcmp(f.current,s);}
-    static int journal(void *p,const Ap01WifiProfile0041 *v){auto &f=*(Fake*)p;if(v){++f.journals;f.old=*v;f.journalPresent=true;}
+    static int journal(void *p,const Ap01WifiProfile *v){auto &f=*(Fake*)p;if(v){++f.journals;f.old=*v;f.journalPresent=true;}
         else{++f.clears;f.journalPresent=false;if(f.failClear)return -EIO;}return 0;}
-    static int recover(void *p,Ap01WifiProfile0041 &v){auto &f=*(Fake*)p;if(f.corrupt)return -EILSEQ;if(!f.journalPresent)return -ENOENT;v=f.old;return 0;}
-    Ap01WifiSwitchPort0041 port(){return {this,{this,currentRead,load,nullptr,busy},apply,online,journal,recover,trace};}
+    static int recover(void *p,Ap01WifiProfile &v){auto &f=*(Fake*)p;if(f.corrupt)return -EILSEQ;if(!f.journalPresent)return -ENOENT;v=f.old;return 0;}
+    Ap01WifiSwitchPort port(){return {this,{this,currentRead,load,nullptr,busy},apply,online,journal,recover,trace};}
 };
 int main(){
-    using S=Ap01WifiSwitch0041;
+    using S=Ap01WifiSwitch;
     {Fake f;S s(f.port());s.begin(0);assert(s.state()==S::Idle&&!s.busy());
      assert(s.request("")==-EINVAL);assert(!s.request("New")&&s.busy());assert(s.request("New")==-EBUSY);
      assert(s.feedback(100001)==S::ResultUnknown&&s.busy()&&s.request("New")==-EBUSY);

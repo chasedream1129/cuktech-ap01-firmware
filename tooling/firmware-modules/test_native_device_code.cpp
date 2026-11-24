@@ -61,9 +61,9 @@ bool random(void *p, uint8_t *out, size_t length) {
 Ap01VfsOps io(Fake &f) {
     return {&f, nullptr, open, close, read, write, nullptr, size, exists, nullptr, nullptr, fakeRename, nullptr};
 }
-int ensure(Fake &f, char out[9]) { return ap01DeviceCodeEnsure0041(io(f), random, &f, out); }
-int regenerate(Fake &f, char out[9]) { return ap01DeviceCodeRegenerate0041(io(f), random, &f, out); }
-int load(Fake &f, char out[9]) { return ap01DeviceCodeLoad0041(io(f), out); }
+int ensure(Fake &f, char out[9]) { return ap01DeviceCodeEnsure(io(f), random, &f, out); }
+int regenerate(Fake &f, char out[9]) { return ap01DeviceCodeRegenerate(io(f), random, &f, out); }
+int load(Fake &f, char out[9]) { return ap01DeviceCodeLoad(io(f), out); }
 }
 
 int main() {
@@ -100,7 +100,7 @@ int main() {
         int result = fakeRename(p, from, to); ((Fake *)p)->finalReadFail = true; return result;
     }};
     auto unknownIo = io(f); unknownIo.rename = Unknown::rename;
-    assert(ap01DeviceCodeRegenerate0041(unknownIo, random, &f, out) == -115 && !strcmp(out, "12345678"));
+    assert(ap01DeviceCodeRegenerate(unknownIo, random, &f, out) == -115 && !strcmp(out, "12345678"));
     f.finalReadFail = false;
     assert(load(f, out) == 0 && !strcmp(out, "87654321"));
     // Corruption and an I/O error never cause an automatic random replacement.

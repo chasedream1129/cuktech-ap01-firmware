@@ -5,13 +5,13 @@
 #if defined(__riscv)
 __attribute__((section(".ap01_wifi_switch_budget"),used))
 #endif
-const uint32_t Ap01WifiSwitch0041::budget[2]={sizeof(Ap01WifiSwitch0041),sizeof(Attempt)};
-Ap01WifiSwitch0041::~Ap01WifiSwitch0041(){delete pending.exchange(nullptr);}
-void Ap01WifiSwitch0041::finish(State result){
+const uint32_t Ap01WifiSwitch::budget[2]={sizeof(Ap01WifiSwitch),sizeof(Attempt)};
+Ap01WifiSwitch::~Ap01WifiSwitch(){delete pending.exchange(nullptr);}
+void Ap01WifiSwitch::finish(State result){
     if(active){memset(active.get(),0,sizeof(Attempt));active.reset();}
     journaled=false;phase.store(result,std::memory_order_release);trace(Finished);
 }
-void Ap01WifiSwitch0041::begin(uint64_t now){
+void Ap01WifiSwitch::begin(uint64_t now){
     if(!port.apply||!port.online||!port.journal||!port.recover)return;
     active.reset(new(std::nothrow) Attempt);if(!active)return;
     int result=port.recover(port.context,active->previous);trace(Recover,result);
@@ -19,7 +19,7 @@ void Ap01WifiSwitch0041::begin(uint64_t now){
     if(result){finish(RecoveryFailed);return;}
     journaled=true;rollback(now);
 }
-int Ap01WifiSwitch0041::request(const char *ssid,uint32_t now){
+int Ap01WifiSwitch::request(const char *ssid,uint32_t now){
     if(!ssid||!ssid[0]||strlen(ssid)>32){trace(Requested,-EINVAL);return -EINVAL;}
     State old=state();
     if(old==Unavailable||old==RecoveryFailed){trace(Requested,-EIO);return -EIO;}
@@ -28,7 +28,7 @@ int Ap01WifiSwitch0041::request(const char *ssid,uint32_t now){
     if(!a){phase.store(old,std::memory_order_release);return -ENOMEM;}
     submitted.store(now,std::memory_order_release);strcpy(a->ssid,ssid);pending.store(a,std::memory_order_release);trace(Requested);return 0;
 }
-void Ap01WifiSwitch0041::rollback(uint64_t now){
+void Ap01WifiSwitch::rollback(uint64_t now){
     phase.store(Restoring,std::memory_order_release);
     int result=port.apply(port.context,active->previous,journaled);trace(Restore,result);
     if(result){finish(RecoveryFailed);return;}
@@ -39,13 +39,13 @@ void Ap01WifiSwitch0041::rollback(uint64_t now){
     }
     deadline=now+45000;
 }
-void Ap01WifiSwitch0041::tick(uint64_t now){
+void Ap01WifiSwitch::tick(uint64_t now){
     State s=state();
     if(s==Queued){
         Attempt *a=pending.exchange(nullptr,std::memory_order_acq_rel);if(!a)return;
         active.reset(a);
-        std::unique_ptr<Ap01WifiProfiles0041> list(new(std::nothrow) Ap01WifiProfiles0041);
-        int result=list?ap01WifiProfilesRead0041(port.profiles,*list):-ENOMEM;trace(Profiles,result);
+        std::unique_ptr<Ap01WifiProfiles> list(new(std::nothrow) Ap01WifiProfiles);
+        int result=list?ap01WifiProfilesRead(port.profiles,*list):-ENOMEM;trace(Profiles,result);
         if(result){finish(Failed);return;}
         bool found=false;
         for(unsigned i=0;i<list->count;++i){auto &row=list->profiles[i];

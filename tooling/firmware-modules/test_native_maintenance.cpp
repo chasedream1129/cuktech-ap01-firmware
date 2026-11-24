@@ -17,7 +17,7 @@
 #include <fstream>
 #include <iterator>
 
-struct Disk {bool locked=false,loseRename=false,failSave=false,denyLock=false;Ap01Maintenance0041 *maintenance=nullptr;unsigned random=0;char code[9]="01234567";};
+struct Disk {bool locked=false,loseRename=false,failSave=false,denyLock=false;Ap01Maintenance *maintenance=nullptr;unsigned random=0;char code[9]="01234567";};
 void put32(uint8_t *p,uint32_t n){for(unsigned i=0;i<4;++i)p[i]=uint8_t(n>>(8*i));}
 int prepare(void *,const char *p){struct stat s;return stat(p,&s)||!S_ISDIR(s.st_mode)?-1:0;}
 int openFile(void *,const char *p,unsigned m){return open(p,m?O_WRONLY|O_CREAT|(m==1?O_TRUNC:O_APPEND):O_RDONLY,0600);}
@@ -36,10 +36,10 @@ bool lock(void *p){auto &d=*(Disk *)p;if(d.denyLock)return false;assert(!d.locke
 void unlock(void *p){auto &d=*(Disk *)p;assert(d.locked);d.locked=false;}
 #ifndef AP01_MAINTENANCE_ONLY_TEST
 bool systemBusy(void *p){auto *m=((Disk *)p)->maintenance;return m&&m->active();}
-struct AttachedMaintenance:Ap01Maintenance0041 {
+struct AttachedMaintenance:Ap01Maintenance {
     Disk &disk;
-    AttachedMaintenance(LittleFSClass &fs,const Ap01MaintenancePort0041 &port,Ap01Application &app,uint64_t boot,Disk &d)
-        :Ap01Maintenance0041(fs,port,testMaintenanceBridge0041(app),"AABBCCDDEEFF",boot),disk(d){disk.maintenance=this;}
+    AttachedMaintenance(LittleFSClass &fs,const Ap01MaintenancePort &port,Ap01Application &app,uint64_t boot,Disk &d)
+        :Ap01Maintenance(fs,port,testMaintenanceBridge(app),"AABBCCDDEEFF",boot),disk(d){disk.maintenance=this;}
     ~AttachedMaintenance(){disk.maintenance=nullptr;}
 };
 #endif
@@ -89,44 +89,44 @@ void unboundMaintenance(const std::string &folder,const std::string &image,Disk 
     } fake;
     fake.expected=image;fake.identity.length=image.size();fake.identity.crc=1234;memcpy(fake.identity.build,fake.build,33);
     LittleFSClass fs(ops,folder.c_str());assert(fs.inspect("/bindings.bin")==0);
-    Ap01MaintenancePort0041 servicePort{&disk,fake.callbacks()};
+    Ap01MaintenancePort servicePort{&disk,fake.callbacks()};
     servicePort.deviceCode=[](void *p,char out[9]){memcpy(out,((Disk *)p)->code,9);return 0;};
     {
         auto check=[](const Ap01HttpReply &reply,int status,const char *error){
             assert(reply.status==status&&strstr(reply.bytes.c_str(),error));
             assert(strstr(reply.bytes.c_str(),"\"device_mac\":\"AABBCCDDEEFF\""));
         };
-        Ap01Maintenance0041 auth(fs,servicePort,{},"AABBCCDDEEFF",28);assert(auth.begin());
-        for(unsigned i=0;i<5;++i)check(auth.handle(request("GET","/api/app/v3/status",{},"99999999"),1),401,"device_code");
-        auto limited=auth.handle(request("GET","/api/app/v3/status",{},disk.code),2);
+        Ap01Maintenance auth(fs,servicePort,{},"AABBCCDDEEFF",28);assert(auth.begin());
+        for(unsigned i=0;i<5;++i)check(auth.handle(request("GET","/api/app/status",{},"99999999"),1),401,"device_code");
+        auto limited=auth.handle(request("GET","/api/app/status",{},disk.code),2);
         check(limited,429,"device_code_rate_limited");assert(strstr(limited.bytes.c_str(),"wait_30_seconds"));
         auto unavailable=servicePort;unavailable.deviceCode=nullptr;
-        Ap01Maintenance0041 noCode(fs,unavailable,{},"AABBCCDDEEFF",28);assert(noCode.begin());
-        check(noCode.handle(request("GET","/api/app/v3/status",{},disk.code),1),503,"device_code_unavailable");
+        Ap01Maintenance noCode(fs,unavailable,{},"AABBCCDDEEFF",28);assert(noCode.begin());
+        check(noCode.handle(request("GET","/api/app/status",{},disk.code),1),503,"device_code_unavailable");
         auto healthPort=servicePort;
-        healthPort.appStatus=[](void *,Ap01SupervisorSnapshotV3 &v){
-            v.state=Ap01SupervisorStateV3::Fault;v.fault=Ap01SupervisorFaultV3::AppFailed;
+        healthPort.appStatus=[](void *,Ap01SupervisorSnapshot &v){
+            v.state=Ap01SupervisorState::Fault;v.fault=Ap01SupervisorFault::AppFailed;
             v.fault_health=-107;v.count=1;v.health[0]=-108;
         };
-        Ap01Maintenance0041 healthService(fs,healthPort,{},"AABBCCDDEEFF",28);assert(healthService.begin());
+        Ap01Maintenance healthService(fs,healthPort,{},"AABBCCDDEEFF",28);assert(healthService.begin());
         auto healthReply=healthService.handle(request("GET","/api/maintenance/status",{},disk.code),1);
         assert(healthReply.status==200&&strstr(healthReply.bytes.c_str(),"\"fault_health\":-107")&&strstr(healthReply.bytes.c_str(),"\"health\":[-108]"));
         auto busyPort=servicePort;busyPort.enterOperation=[](void *){return false;};busyPort.leaveOperation=[](void *){};
-        Ap01Maintenance0041 busy(fs,busyPort,{},"AABBCCDDEEFF",28);assert(busy.begin());
-        check(busy.handle(request("GET","/api/app/v3/status",{},disk.code),1),409,"maintenance_busy");
+        Ap01Maintenance busy(fs,busyPort,{},"AABBCCDDEEFF",28);assert(busy.begin());
+        check(busy.handle(request("GET","/api/app/status",{},disk.code),1),409,"maintenance_busy");
     }
 
     {
         std::string stableFolder=folder+"/stable-policy";assert(!mkdir(stableFolder.c_str(),0700));
         LittleFSClass stableFs(ops,stableFolder.c_str());
         auto appPort=servicePort;
-        appPort.diagnostic.runtime=[](void *){return Ap01RuntimeSnapshotV3{};};
+        appPort.diagnostic.runtime=[](void *){return Ap01RuntimeSnapshot{};};
         const std::string mark=R"({"device_mac":"AABBCCDDEEFF","request_id":"stable-policy","slot":0,"confirm":true})";
-        Ap01Maintenance0041 app(stableFs,appPort,{},"AABBCCDDEEFF",29);assert(app.begin());
+        Ap01Maintenance app(stableFs,appPort,{},"AABBCCDDEEFF",29);assert(app.begin());
         auto other=mark;other.replace(other.find("\"slot\":0"),8,"\"slot\":1");
         auto assigned=app.handle(request("POST","/api/firmware/stable",other,disk.code),1);
         assert(assigned.status==200&&strstr(assigned.bytes.c_str(),"\"stable_slot\":1"));
-        Ap01Maintenance0041 base(stableFs,servicePort,{},"AABBCCDDEEFF",29);assert(base.begin());
+        Ap01Maintenance base(stableFs,servicePort,{},"AABBCCDDEEFF",29);assert(base.begin());
         assert(base.handle(request("POST","/api/firmware/stable",mark,"99999999"),1).status==401);
         auto baseMark=mark;baseMark.replace(baseMark.find("stable-policy"),13,"base-policy");
         auto applied=base.handle(request("POST","/api/firmware/stable",baseMark,disk.code),1);
@@ -139,13 +139,13 @@ void unboundMaintenance(const std::string &folder,const std::string &image,Disk 
         auto nextMark=mark;nextMark.replace(nextMark.find("stable-policy"),strlen("stable-policy"),"stable-next");
         auto updated=base.handle(request("POST","/api/firmware/stable",nextMark,disk.code),3);
         assert(updated.status==200&&!strstr(updated.bytes.c_str(),"stable_revision"));
-        Ap01Maintenance0041 restarted(stableFs,servicePort,{},"AABBCCDDEEFF",31);assert(restarted.begin());
+        Ap01Maintenance restarted(stableFs,servicePort,{},"AABBCCDDEEFF",31);assert(restarted.begin());
         auto stored=restarted.handle(request("GET","/api/firmware/slots",{},disk.code),2);
         assert(stored.status==200&&strstr(stored.bytes.c_str(),"\"stable_slot\":0")&&!strstr(stored.bytes.c_str(),"stable_revision"));
     }
     {
-        Ap01Maintenance0041 maintenance(fs,servicePort,{},"AABBCCDDEEFF",30);assert(maintenance.begin());
-        Ap01HttpWorkspace0041 workspace;
+        Ap01Maintenance maintenance(fs,servicePort,{},"AABBCCDDEEFF",30);assert(maintenance.begin());
+        Ap01HttpWorkspace workspace;
         assert(maintenance.handle(request("GET","/api/diagnostic/versions",{},""),1).status==401);
         auto versions=maintenance.handle(request("GET","/api/diagnostic/versions",{},disk.code),1);
         assert(versions.status==200 && strstr(versions.bytes.c_str(),"\"modified_version\":\"0.1.3\""));
@@ -160,7 +160,7 @@ void unboundMaintenance(const std::string &folder,const std::string &image,Disk 
         assert(begun.status==200&&fake.opens==1);
         auto first=image.substr(0,32768);
         Stream wire;wire.input="POST /api/firmware/chunk?request_id=fw-test&offset=0 HTTP/1.1\r\nAuthorization: Bearer 01234567\r\nContent-Type: application/octet-stream\r\nContent-Length: 32768\r\n\r\n"+first;
-        assert(ap01ServeMaintenanceHttp0041(maintenance,{&wire,receive,send},2,5000,&workspace)&&wire.output.rfind("HTTP/1.1 200 ",0)==0);
+        assert(ap01ServeMaintenanceHttp(maintenance,{&wire,receive,send},2,5000,&workspace)&&wire.output.rfind("HTTP/1.1 200 ",0)==0);
         strcpy(disk.code,"76543210");
         auto chunk=request("POST","/api/firmware/chunk",first,"01234567");chunk.contentType="application/octet-stream";chunk.requestId="fw-test";chunk.offset="0";
         assert(maintenance.handle(chunk,3).status==401&&fake.writes==1);
@@ -181,7 +181,7 @@ void unboundMaintenance(const std::string &folder,const std::string &image,Disk 
     for(unsigned i=0;i<16;++i){uint8_t b=image[0x675000+36+i];fake.build[2*i]=hex[b>>4];fake.build[2*i+1]=hex[b&15];}
     fake.running=1;
     {
-        Ap01Maintenance0041 maintenance(fs,servicePort,{},"AABBCCDDEEFF",31);assert(maintenance.begin());
+        Ap01Maintenance maintenance(fs,servicePort,{},"AABBCCDDEEFF",31);assert(maintenance.begin());
         assert(maintenance.handle(request("GET","/api/firmware/fw-test",{},disk.code),10).status==200);
         auto change=std::string("{\"device_mac\":\"AABBCCDDEEFF\",\"request_id\":\"local-switch\",\"target_slot\":0,\"expected_revision\":1,\"expected_image_crc\":1234}");
         assert(maintenance.handle(request("POST","/api/firmware/switch",change,"01234567"),11).status==401&&!fake.selections);
@@ -216,7 +216,7 @@ int main(int argc,char **argv){
         auto offline=app.businessHttp(request("POST","/api/status",{}),2);assert(offline.status==503&&text(offline.bytes).find("rejected")!=std::string::npos);
         auto first=image.substr(0,32768);
         Stream stream;stream.input="POST /api/firmware/chunk?request_id=fw-test&offset=0 HTTP/1.1\r\nAuthorization: Bearer 0123456789abcdef0123456789abcdef\r\nContent-Type: application/octet-stream\r\nContent-Length: 32768\r\n\r\n"+first;
-        assert(ap01ServeMaintenanceHttp0041(maintenance,{&stream,receive,send},2,5000));assert(stream.output.rfind("HTTP/1.1 200 ",0)==0&&flash.writes==1);
+        assert(ap01ServeMaintenanceHttp(maintenance,{&stream,receive,send},2,5000));assert(stream.output.rfind("HTTP/1.1 200 ",0)==0&&flash.writes==1);
         auto chunk=request("POST","/api/firmware/chunk",first);chunk.contentType="application/octet-stream";chunk.requestId="fw-test";chunk.offset="0";
         assert(maintenance.handle(chunk,3).status==200&&flash.writes==1);
         first[100]^=1;chunk.body=(const uint8_t *)first.data();assert(maintenance.handle(chunk,3).status==409&&flash.writes==1);

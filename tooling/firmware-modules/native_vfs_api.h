@@ -1,5 +1,5 @@
-#ifndef AP01_NATIVE_VFS_API_0041_H
-#define AP01_NATIVE_VFS_API_0041_H
+#ifndef AP01_NATIVE_VFS_API_H
+#define AP01_NATIVE_VFS_API_H
 #include <stddef.h>
 #include <stdint.h>
 #ifdef __cplusplus

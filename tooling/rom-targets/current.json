@@ -16,10 +16,10 @@
     "nonnull_tail": "0xa007def4"
   },
   "menu_hooks": [
-    {"offset": "0xc3cc4", "original_hex": "ef10cf189385e46b", "symbol": "ap01MenuRegisterOne0041"},
-    {"offset": "0xc3cd2", "original_hex": "ef10ef179385e46b", "symbol": "ap01MenuRegisterTwo0041"},
-    {"offset": "0xc3ce0", "original_hex": "ef100f17b7d50fa0", "symbol": "ap01MenuRegisterThree0041"},
-    {"offset": "0xc3df4", "original_hex": "efe01d4a814523a4a900", "symbol": "ap01MenuList0041"}
+    {"offset": "0xc3cc4", "original_hex": "ef10cf189385e46b", "symbol": "ap01MenuRegisterOne"},
+    {"offset": "0xc3cd2", "original_hex": "ef10ef179385e46b", "symbol": "ap01MenuRegisterTwo"},
+    {"offset": "0xc3ce0", "original_hex": "ef100f17b7d50fa0", "symbol": "ap01MenuRegisterThree"},
+    {"offset": "0xc3df4", "original_hex": "efe01d4a814523a4a900", "symbol": "ap01MenuList"}
   ],
   "unsigned_ota": {"offset": "0x6cd60", "original_hex": "dde7", "replacement_hex": "7da0"}
 }

@@ -4,11 +4,11 @@
 
 ## 维护入口
 
-复用 firmware 现有 `tooling/scripts/app-set-client-v3.py`，不另起 Rust/桌面框架：
+复用 firmware 现有 `tooling/scripts/app-set-client.py`，不另起 Rust/桌面框架：
 
 ```sh
-python3 tooling/scripts/app-set-client-v3.py --host HOST:18080 --mac MAC12 --code-file /private/path/code --action status
-python3 tooling/scripts/app-set-client-v3.py --host HOST:18080 --mac MAC12 --code-file /private/path/code --manifest set.amf3 --package business.apx --receipt /private/path/update.json
+python3 tooling/scripts/app-set-client.py --host HOST:18080 --mac MAC12 --code-file /private/path/code --action status
+python3 tooling/scripts/app-set-client.py --host HOST:18080 --mac MAC12 --code-file /private/path/code --manifest set.amf3 --package business.apx --receipt /private/path/update.json
 ```
 
 单更只传变更包，Manifest 始终描述完整目标集合；批更重复 `--package`。同一回执用于续传；`--action result` 查询，`--action cancel` 取消。丢 ACK/重启断连按原事务恢复，不能换 ID 重装。结果包含持久集合和实际运行列表。设备码不入库。这些是操作说明，本次不连接设备。

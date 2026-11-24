@@ -89,9 +89,9 @@ def static_audit(rom, expected_sha, elf=None, expected_elf_sha=None):
     assert rom[OFFSET + 64:OFFSET + 64 + 17] == b'cuktech-ap01-0055'
     assert rom[OFFSET + 128:OFFSET + 160].hex() == ORIGINAL_SHA
     names = symbols(elf)
-    required = ('ap01Register0041', 'ap01SettingsRegister0041', 'ap01SettingsList0041',
-                 'ap01MenuRegisterOne0041', 'ap01MenuRegisterTwo0041',
-                 'ap01MenuRegisterThree0041', 'ap01MenuList0041', 'ap01TimerDelete0041')
+    required = ('ap01Register', 'ap01SettingsRegister', 'ap01SettingsList',
+                 'ap01MenuRegisterOne', 'ap01MenuRegisterTwo',
+                 'ap01MenuRegisterThree', 'ap01MenuList', 'ap01TimerDelete')
     for name in required:
         assert BASE + OFFSET + 256 <= names[name] < BASE + len(rom) - 40, name
     listener = [value for name, value in names.items() if name.endswith('8listenerEjb')]
@@ -276,10 +276,10 @@ def candidate_cases(machine, names, cases):
 
     # Intercept only the heavy C++ menu handlers, then execute their real stub
     # continuations back into the exact next original instruction.
-    sites = [(0xc3cc4, 'ap01SettingsRegister0041', 1),
-             (0xc3cd2, 'ap01SettingsRegister0041', 1),
-             (0xc3ce0, 'ap01SettingsRegister0041', 11),
-             (0xc3df4, 'ap01SettingsList0041', 0)]
+    sites = [(0xc3cc4, 'ap01SettingsRegister', 1),
+             (0xc3cd2, 'ap01SettingsRegister', 1),
+             (0xc3ce0, 'ap01SettingsRegister', 11),
+             (0xc3df4, 'ap01SettingsList', 0)]
     s1, s3, returned_list = 0xa81d4000, 0xa81d5000, 0xa81d6000
     for index, (offset, handler, event_filter) in enumerate(sites):
         site = BASE + offset

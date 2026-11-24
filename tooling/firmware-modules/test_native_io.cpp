@@ -4,7 +4,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <vector>
-using namespace ap01_native0041;
+using namespace ap01_native;
 namespace {
 std::vector<uint64_t> times;
 size_t clockAt;

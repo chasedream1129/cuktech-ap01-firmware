@@ -83,7 +83,7 @@ int ap01_host_replace(ap01_screen_app *a,uint32_t expected,const ap01_screen_des
     if(h->phase||!h->port.idle(h->port.context))return AP01_HOST_BUSY;
     /* Validate and plan before calling destructors or changing a live mapping. */
     for(i=0;i<count;++i) {
-        if(d[i].abi_version!=AP01_SCREEN_ABI_0041||d[i].struct_bytes!=sizeof(*d)||
+        if(d[i].abi_version!=AP01_SCREEN_ABI||d[i].struct_bytes!=sizeof(*d)||
            !id_valid(d[i].screen_id)||!d[i].prepare||d[i].visible>1)return AP01_HOST_INVALID;
         for(j=0;j<i;++j)if(!strcmp(d[i].screen_id,d[j].screen_id))return AP01_HOST_INVALID;
         map[i]=a->capacity;
@@ -211,5 +211,5 @@ void ap01_host_destroy(ap01_screen_host *h) {
     for(a=0;a<h->app_count;++a){ap01_host_retire(&h->apps[a]);h->apps[a].host=NULL;h->apps[a].count=0;}
     h->app_count=0;
 }
-const ap01_host_api_0041 ap01_host_api={AP01_SCREEN_ABI_0041,sizeof(ap01_host_api_0041),
+const ap01_host_api ap01_screens={AP01_SCREEN_ABI,sizeof(ap01_host_api),
     ap01_host_replace,ap01_host_find,ap01_host_switch,ap01_host_enter_ready,ap01_host_is_visible};

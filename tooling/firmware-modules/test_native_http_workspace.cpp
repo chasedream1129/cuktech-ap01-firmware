@@ -12,7 +12,7 @@ void *operator new[](size_t n,const std::nothrow_t &) noexcept {
 }
 struct Stream {
     std::string input,output,body;size_t at=0;unsigned calls=0;
-    Ap01HttpWorkspace0041 *workspace=nullptr;
+    Ap01HttpWorkspace *workspace=nullptr;
     bool emptyReply=false;
     static int read(void *p,uint8_t *out,size_t n,uint64_t deadline){
         auto &s=*(Stream *)p;assert(deadline==5000);
@@ -29,17 +29,17 @@ struct Stream {
         Ap01HttpReply reply;reply.status=200;if(!s.emptyReply)reply.bytes="{\"ok\":true}";return reply;
     }
     bool run(bool maintenance=true){
-        return ap01ServeNativeHttp0041(this,handle,maintenance,{this,read,write},1,5000,workspace);
+        return ap01ServeNativeHttp(this,handle,maintenance,{this,read,write},1,5000,workspace);
     }
 };
-static Stream request(const char *path,size_t n,Ap01HttpWorkspace0041 *workspace){
+static Stream request(const char *path,size_t n,Ap01HttpWorkspace *workspace){
     Stream s;s.workspace=workspace;s.body.resize(n);
     for(size_t i=0;i<n;++i)s.body[i]=char(i%251);
     s.input=std::string("POST ")+path+" HTTP/1.1\r\nContent-Length: "+std::to_string(n)+"\r\n\r\n"+s.body;
     return s;
 }
 int main(){
-    Ap01HttpWorkspace0041 workspace;memset(&workspace,0xa5,sizeof(workspace));
+    Ap01HttpWorkspace workspace;memset(&workspace,0xa5,sizeof(workspace));
     denyArrays=true;allocations=0;
     for(size_t n:{size_t(0),size_t(1),size_t(4096),size_t(32768),size_t(1)}){
         auto s=request("/api/firmware/chunk",n,&workspace);

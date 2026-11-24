@@ -65,8 +65,8 @@ bool fail(const Ap01Stream &io, int status, const char *code, uint64_t deadline)
     return n > 0 && size_t(n) < sizeof(body) && reply(io, status, false, body, n, deadline);
 }
 }
-bool ap01ServeNativeHttp0041(void *context, Ap01HttpHandler0041 handler, bool maintenance, const Ap01Stream &io,
-                   uint64_t now, uint64_t deadline, Ap01HttpWorkspace0041 *workspace) {
+bool ap01ServeNativeHttp(void *context, Ap01HttpHandler handler, bool maintenance, const Ap01Stream &io,
+                   uint64_t now, uint64_t deadline, Ap01HttpWorkspace *workspace) {
     if (!io.read || !io.write || deadline <= now) return false;
     // Normal requests admit 2048 header bytes and a 4096-byte body; only
     // maintenance ROM chunks can use 32768 body bytes in the reserved workspace.

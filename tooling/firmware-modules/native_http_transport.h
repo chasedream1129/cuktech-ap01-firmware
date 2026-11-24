@@ -6,10 +6,10 @@ struct Ap01Stream {
     int (*read)(void *, uint8_t *, size_t, uint64_t deadline);
     int (*write)(void *, const uint8_t *, size_t, uint64_t deadline);
 };
-using Ap01HttpHandler0041=Ap01HttpReply (*)(void *,const Ap01HttpRequest &,uint64_t);
+using Ap01HttpHandler=Ap01HttpReply (*)(void *,const Ap01HttpRequest &,uint64_t);
 // Serial maintenance worker owns this before Apps start. Borrowed through reply;
 // handlers must not retain request pointers or recursively reuse the workspace.
-struct Ap01HttpWorkspace0041 {uint8_t bytes[2048+32768+1];};
+struct Ap01HttpWorkspace {uint8_t bytes[2048+32768+1];};
 // One bounded request/connection. System route policies stay in firmware.
-bool ap01ServeNativeHttp0041(void *,Ap01HttpHandler0041,bool maintenance,const Ap01Stream &,uint64_t now,uint64_t deadline,
-                           Ap01HttpWorkspace0041 *workspace=nullptr);
+bool ap01ServeNativeHttp(void *,Ap01HttpHandler,bool maintenance,const Ap01Stream &,uint64_t now,uint64_t deadline,
+                           Ap01HttpWorkspace *workspace=nullptr);

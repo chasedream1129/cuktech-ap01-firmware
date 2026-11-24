@@ -53,15 +53,15 @@ S1 硬件准入仍未通过：0041 可执行内存权限、容量、缓存/中�
 
 接口约束：显式宽度类型、明确缓冲区长度/返回值/所有权、调用线程约束和阻塞期限；不得跨边界传 STL、异常或编译器私有对象。文件/UI 对象可用 opaque handle 或明确冻结的 C 结构，优先适配现有宿主接口，不把原厂内部结构全部暴露出去。表只允许兼容追加，缺少必需能力明确拒绝；不匹配精确固件 build。
 
-App 入口已固定为 start(api, app_context, out_instance)、event 与 health，详见 [ABI 3.0 合同](app-platform-api-v3.md)。不再要求为更新实现 prepare_stop/stop；正常资源关闭仍由对应 API 提供。任务/UI 回调允许存活至本次启动结束。旧 ABI v2 五入口与通用 invoke 的包不得被静默解释为新合同；已实现 APX2 容器 2 / ABI 3 的 start/event/health 三入口编码，旧 ABI 2 入口执行器和服务接口已移除，加载器仅接受 ABI 3。详见 [D1 记录](../project-workflow/ap01-app-update/d1-direct-app.md)。
+App 入口已固定为 start(api, app_context, out_instance)、event 与 health，详见 [ABI 3.0 合同](app-platform-api.md)。不再要求为更新实现 prepare_stop/stop；正常资源关闭仍由对应 API 提供。任务/UI 回调允许存活至本次启动结束。旧 ABI v2 五入口与通用 invoke 的包不得被静默解释为新合同；已实现 APP_PACKAGE 容器 2 / ABI 3 的 start/event/health 三入口编码，旧 ABI 2 入口执行器和服务接口已移除，加载器仅接受 ABI 3。详见 [D1 记录](../project-workflow/ap01-app-update/d1-direct-app.md)。
 
 malloc/free 等可通过平台配额包装；保留平台维护内存和每 App/整机预算，不能裸透传导致业务耗尽维护资源。C++ new/delete 的本地薄适配和 libgcc 编译器辅助函数仍可能必要。格式化等优先复用平台实现，确需可变参数接口时固定 RV32 ABI 并验证；不为消除导入继续自研完整 libc。数学、GOT、虚表/数据指针和全局初始化逐项审计，不能由函数表替代最终链接证明。
 
 ## 5. 单包、Manifest 与存储
 
-APX2 继续作为单 App 扁平包容器，保留流式完整性校验、有界 BASE32 修正和包预算。现有 [APX2 v2 规范](apx-package-format.md) 是旧 ABI 实现记录；新入口合同冻结后决定保持容器布局并变更 ABI 主版本，或升级容器格式。设备不解析通用 ELF。
+APP_PACKAGE 继续作为单 App 扁平包容器，保留流式完整性校验、有界 BASE32 修正和包预算。现有 [APP_PACKAGE v2 规范](apx-package-format.md) 是旧 ABI 实现记录；新入口合同冻结后决定保持容器布局并变更 ABI 主版本，或升级容器格式。设备不解析通用 ELF。
 
-新增版本化 Manifest，表示一次开机要运行的完整集合。D2 已实现 [AMF3 编码/全包预检](app-manifest-v3.md)，生产多槽接线尚待完成。逻辑字段至少包含格式/序号、条目数、按 app_id 排序的唯一条目、每项包摘要/长度/版本、启动顺序、ABI/数据兼容与资源声明；定义确定性编码及摘要覆盖，不哈希不规范 JSON。条目数量上限与总包/RAM/任务/端口预算由能力报告给出，不凭空承诺 4 或 8 个 App 能运行。
+新增版本化 Manifest，表示一次开机要运行的完整集合。D2 已实现 [AMF3 编码/全包预检](app-manifest.md)，生产多槽接线尚待完成。逻辑字段至少包含格式/序号、条目数、按 app_id 排序的唯一条目、每项包摘要/长度/版本、启动顺序、ABI/数据兼容与资源声明；定义确定性编码及摘要覆盖，不哈希不规范 JSON。条目数量上限与总包/RAM/任务/端口预算由能力报告给出，不凭空承诺 4 或 8 个 App 能运行。
 
 更新请求给出 expected_current_manifest 和本批变化项。固件将变化项合入当前集合，生成完整候选 Manifest；未更新 App 保持原摘要。整套集合检查重复 ID、完整包、兼容合同和总资源上限。首期跨 App 持久共享数据不受支持，通信协议存在依赖时须声明可验证的版本约束；不能仅凭整批回退推断兼容。
 
@@ -106,7 +106,7 @@ APX2 继续作为单 App 扁平包容器，保留流式完整性校验、有界 
 
 ## 7. 协议与客户端
 
-沿用独立维护监听、设备码鉴权和 begin/chunk/commit/result/cancel 职责，目标线协议必须显式版本化；当前 [HTTP 文档](app-update-http.md) 记录的单包字段不能直接当成多包协议。
+维护监听使用设备码鉴权，集合更新的 begin、chunk、commit、result 和 cancel 接口见 [HTTP 文档](app-set-http.md)。
 
 - status：协议/ABI/包格式、App 数/空间/资源上限、当前持久 Manifest、boot_id、实际运行 App 列表（ID/摘要/版本/健康）、维护与事务阶段。
 - begin：MAC、operation_id、expected_current_manifest、变化项列表及候选集合身份；同 ID 同参数幂等，不同参数冲突；一台设备至多一个更新事务。
@@ -124,7 +124,7 @@ App 提交、Bundle 写入、ROM Flash 操作与 Wi-Fi 变更共用平台协调�
 | 资产 | 处理 |
 | --- | --- |
 | 多 App screen_host、页面切换与输入调度 | 直接复用，移至唯一常驻宿主并接独立包注册 |
-| APX2 校验/加载、离线修正、SHA 与故障测试 | 保留并按新 ABI/真实多包补充验证 |
+| APP_PACKAGE 校验/加载、离线修正、SHA 与故障测试 | 保留并按新 ABI/真实多包补充验证 |
 | AUT2、下载、选择、HTTP/CLI | 复用算法与测试场景；显式升级集合格式、重启语义及协议 |
 | 独立维护鉴权、ROM 保护、Bundle 边界 | 保留，不因架构简化削弱 |
 | 热卸载 generation/lease/prepare_stop/drain 链路 | 不再作为新方案验收目标；待生产路径迁移后移除专为卸载存在的代码 |
@@ -136,7 +136,7 @@ App 提交、Bundle 写入、ROM Flash 操作与 Wi-Fi 变更共用平台协调�
 
 ## 9. 实施顺序和验收
 
-D0 文档收敛（本轮）→ D1 真实 App 的直接 C ABI/最终链接/APX2/开机注册纵向链路 → D2 完整集合开机加载/监督 → D3 持久集合事务与重启回退 → D4 生产维护、firmware OTA CLI 与整体验收。D1 先证明真实业务包，不再先扩展大量外围服务。具体勾选与交付见 [任务清单](../project-workflow/ap01-app-update/task.md)。
+D0 文档收敛（本轮）→ D1 真实 App 的直接 C ABI/最终链接/APP_PACKAGE/开机注册纵向链路 → D2 完整集合开机加载/监督 → D3 持久集合事务与重启回退 → D4 生产维护、firmware OTA CLI 与整体验收。D1 先证明真实业务包，不再先扩展大量外围服务。具体勾选与交付见 [任务清单](../project-workflow/ap01-app-update/task.md)。
 
 非实机完成至少证明：一个真实 codex_status 独立包与第二个独立打包的最小 App 共用现有宿主；单包更新不改变其他包；双包一批提交、一次正常切换重启、整体失败回退；空集合首装/失败恢复；源和产物身份可追溯；实际 App 及总集合资源测量；firmware OTA CLI 原事务重连并报告真实运行集合。不能只用宿主函数替身或最小单包样本证明完成。
 

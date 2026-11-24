@@ -1,4 +1,4 @@
-"""Execute ABI 3 APX2 loading and lifecycle in james.local Docker QEMU.
+"""Execute ABI 3 APP_PACKAGE loading and lifecycle in james.local Docker QEMU.
 
 Uses the historical runner's bounded GDB transport, not a new board model.
 No real ROM boot, cache coherence, MPU, device access or App capacity claim.
@@ -64,7 +64,7 @@ def main():
               'support_sha256': sha(support_path), 'script_sha256': sha(Path(__file__)),
               'guest_sha256': sha(image), 'package_sha256': sha(package),
               'build_report_sha256': sha(args.fixture_dir/'build-report.json'),
-              'production_apx2_loader_executed': False,
+              'production_app_package_loader_executed': False,
               'synthetic_fixture': False, 'substitutes': probe.get('substitutes', []), 'hardware_verified': False, 'full_rom_boot_verified': False,
               'collection': probe.get('collection', False), 'extra_inputs': extras, 'results': results,
               'same_vm_reset_requested':bool(args.next_fixture),
@@ -205,9 +205,9 @@ def main():
                         socket_path.unlink(missing_ok=True);qmp_path.unlink(missing_ok=True)
         maintenance_only=all(p.get('boot_mode') in ('maintenance','empty-rollback') for _,p in fixtures)
         maintenance_verified=any(p.get('boot_mode')=='maintenance' for _,p in fixtures)
-        report.update(passed=True,production_apx2_loader_executed=not maintenance_only,
-                      real_abi_v3_app_executed=not maintenance_only,
-                      real_abi_v3_collection_executed=probe.get('collection',False) and not maintenance_only,
+        report.update(passed=True,production_app_package_loader_executed=not maintenance_only,
+                      real_abi_app_executed=not maintenance_only,
+                      real_abi_collection_executed=probe.get('collection',False) and not maintenance_only,
                       no_app_maintenance_verified=maintenance_verified,
                       same_vm_reset_verified=bool(args.next_fixture),
                       empty_collection_rollback_verified=any(p.get('boot_mode')=='empty-rollback' for _,p in fixtures))

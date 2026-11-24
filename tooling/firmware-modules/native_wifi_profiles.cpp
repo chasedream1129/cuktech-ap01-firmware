@@ -7,7 +7,7 @@
 namespace {
 constexpr unsigned Header = 16, Record = 98, Capacity = Header + 8 * Record;
 struct Workspace {
-    Ap01WifiProfiles0041 old, next;
+    Ap01WifiProfiles old, next;
     uint8_t bytes[Capacity] = {}, check[Capacity];
 };
 uint32_t word(const uint8_t *p) {return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);}
@@ -33,11 +33,11 @@ bool ssidValid(const char *s,unsigned n) {
     }
     return true;
 }
-int find(const Ap01WifiProfiles0041 &list,const char *ssid) {
+int find(const Ap01WifiProfiles &list,const char *ssid) {
     for(unsigned i=0;i<list.count;++i)if(!strcmp(list.profiles[i].ssid,ssid))return int(i);
     return -1;
 }
-int load(const Ap01WifiProfilesPort &port,Ap01WifiProfiles0041 &list) {
+int load(const Ap01WifiProfilesPort &port,Ap01WifiProfiles &list) {
     if(!port.load||!port.current)return -ENOSYS;
     uint8_t bytes[Capacity];int n=port.load(port.context,bytes,sizeof(bytes));
     if(n==-ENOENT)return 0;
@@ -60,8 +60,8 @@ Ap01HttpReply failure(int status,const char *error,bool unknown=false) {
     r.bytes+="\",\"stage\":\"wifi_profiles\",\"action\":\"read_profiles_and_revision\",\"error\":\"";
     r.bytes+=error;r.bytes+="\"}";return r;
 }
-Ap01HttpReply reply(const Ap01WifiProfiles0041 &list,const char *mac) {
-    NativeJsonAllocator0041 a;ArduinoJson::JsonDocument doc(&a);
+Ap01HttpReply reply(const Ap01WifiProfiles &list,const char *mac) {
+    NativeJsonAllocator a;ArduinoJson::JsonDocument doc(&a);
     doc["result"]="ok";doc["device_mac"]=mac;doc["revision"]=list.revision;
     auto array=doc["profiles"].to<ArduinoJson::JsonArray>();
     for(unsigned i=0;i<list.count;++i){const auto &p=list.profiles[i];auto row=array.add<ArduinoJson::JsonObject>();
@@ -77,11 +77,11 @@ bool fields(ArduinoJson::JsonObjectConst obj,const char *a,const char *b,const c
 }
 }
 
-int ap01WifiProfilesRead0041(const Ap01WifiProfilesPort &port,Ap01WifiProfiles0041 &out) {
-    out=Ap01WifiProfiles0041{};
+int ap01WifiProfilesRead(const Ap01WifiProfilesPort &port,Ap01WifiProfiles &out) {
+    out=Ap01WifiProfiles{};
     if(port.busy&&port.busy(port.context))return -EBUSY;
     int result=load(port,out);if(result)return result;
-    Ap01WifiProfile0041 current;
+    Ap01WifiProfile current;
     result=port.current(port.context,current.ssid,sizeof(current.ssid),current.password,sizeof(current.password));
     if(result)return result;
     if(!memchr(current.ssid,0,sizeof(current.ssid))||!memchr(current.password,0,sizeof(current.password)))return -EILSEQ;
@@ -95,11 +95,11 @@ int ap01WifiProfilesRead0041(const Ap01WifiProfilesPort &port,Ap01WifiProfiles00
     return 0;
 }
 
-Ap01HttpReply ap01WifiProfilesHttp0041(const Ap01WifiProfilesPort &port,const Ap01HttpRequest &request,const char *mac) {
+Ap01HttpReply ap01WifiProfilesHttp(const Ap01WifiProfilesPort &port,const Ap01HttpRequest &request,const char *mac) {
     if(strcmp(request.path,"/api/wifi/profiles"))return failure(404,"endpoint");
     bool put=!strcmp(request.method,"PUT");
     if(!put&&strcmp(request.method,"GET"))return failure(405,"method");
-    NativeJsonAllocator0041 allocator;ArduinoJson::JsonDocument doc(&allocator);
+    NativeJsonAllocator allocator;ArduinoJson::JsonDocument doc(&allocator);
     if(put) {
         if(strcmp(request.contentType,"application/json")||request.length>4096||
            ArduinoJson::deserializeJson(doc,request.body,request.length)||!doc.is<ArduinoJson::JsonObject>())return failure(400,"json");
@@ -110,16 +110,16 @@ Ap01HttpReply ap01WifiProfilesHttp0041(const Ap01WifiProfilesPort &port,const Ap
         if(!obj["expected_revision"].is<uint32_t>()||!obj["profiles"].is<ArduinoJson::JsonArrayConst>())return failure(400,"shape");
     }
     if(!put) {
-        std::unique_ptr<Ap01WifiProfiles0041> list(new(std::nothrow) Ap01WifiProfiles0041);
+        std::unique_ptr<Ap01WifiProfiles> list(new(std::nothrow) Ap01WifiProfiles);
         if(!list)return failure(503,"oom");
-        int result=ap01WifiProfilesRead0041(port,*list);
+        int result=ap01WifiProfilesRead(port,*list);
         if(result)return failure(result==-EILSEQ?409:503,result==-EILSEQ?"storage_corrupt":"read_unavailable");
         return reply(*list,mac);
     }
     std::unique_ptr<Workspace> work(new(std::nothrow) Workspace);
     if(!work)return failure(503,"oom");
     auto &old=work->old;
-    int result=ap01WifiProfilesRead0041(port,old);
+    int result=ap01WifiProfilesRead(port,old);
     if(result)return failure(result==-EILSEQ?409:503,result==-EILSEQ?"storage_corrupt":"read_unavailable");
     if(doc["expected_revision"].as<uint32_t>()!=old.revision)return failure(409,"revision");
     if(old.revision==UINT32_MAX)return failure(409,"revision_exhausted");
@@ -131,7 +131,7 @@ Ap01HttpReply ap01WifiProfilesHttp0041(const Ap01WifiProfilesPort &port,const Ap
            !row["ssid"].is<const char *>())return failure(400,"profile_shape");
         auto ssid=row["ssid"].as<ArduinoJson::JsonString>();
         if(!ssidValid(ssid.c_str(),ssid.size()))return failure(400,"ssid");
-        Ap01WifiProfile0041 p;memcpy(p.ssid,ssid.c_str(),ssid.size());p.saved=true;
+        Ap01WifiProfile p;memcpy(p.ssid,ssid.c_str(),ssid.size());p.saved=true;
         if(row["password"].isUnbound()) {
             int i=find(old,p.ssid);if(i<0)return failure(400,"password_required");
             strcpy(p.password,old.profiles[i].password);
@@ -155,7 +155,7 @@ Ap01HttpReply ap01WifiProfilesHttp0041(const Ap01WifiProfilesPort &port,const Ap
     auto &check=work->check;int got=port.load(port.context,check,sizeof(check));
     if(got!=int(length)||memcmp(bytes,check,length))return failure(503,"store_verification_failed",true);
     // Re-read current rather than inferring an activation from the saved list.
-    if(ap01WifiProfilesRead0041(port,old))return failure(503,"readback_unavailable",true);
+    if(ap01WifiProfilesRead(port,old))return failure(503,"readback_unavailable",true);
     auto response=reply(old,mac);
     if(response.status!=200)return failure(503,"response_unavailable",true);
     return response;

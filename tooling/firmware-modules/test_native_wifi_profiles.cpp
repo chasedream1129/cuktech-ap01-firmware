@@ -27,7 +27,7 @@ static int store(void *p,const uint8_t *in,unsigned n) {
 static bool busy(void *p){return ((State *)p)->busy;}
 static Ap01HttpReply call(State &s,const char *method,const std::string &body="",const char *path="/api/wifi/profiles") {
     Ap01HttpRequest r{};r.method=method;r.path=path;r.contentType="application/json";r.body=(const uint8_t *)body.data();r.length=body.size();
-    return ap01WifiProfilesHttp0041({&s,current,load,store,busy},r,"34F01557210B");
+    return ap01WifiProfilesHttp({&s,current,load,store,busy},r,"34F01557210B");
 }
 static std::string put(unsigned revision,const std::string &rows) {
     return "{\"device_mac\":\"34F01557210B\",\"expected_revision\":"+std::to_string(revision)+",\"profiles\":"+rows+"}";
@@ -41,14 +41,14 @@ int main() {
     auto response=call(s,"GET");assert(response.status==200&&strstr(response.bytes.c_str(),"\"source\":\"current\""));
     assert(!strstr(response.bytes.c_str(),"original-private")&&!s.writes);
     assert(call(s,"PUT",put(0,"[{\"ssid\":\"home\"},{\"ssid\":\"home\",\"password\":\"original-private\"}]")).status==200);
-    Ap01WifiProfiles0041 list;assert(!ap01WifiProfilesRead0041({&s,current,load,store,busy},list));
+    Ap01WifiProfiles list;assert(!ap01WifiProfilesRead({&s,current,load,store,busy},list));
     assert(list.count==1&&list.profiles[0].saved&&list.profiles[0].current&&list.revision==1);unchanged(s);
     assert(call(s,"PUT",put(1,"[{\"ssid\":\"home\",\"password\":\"edited-private\"},{\"ssid\":\"guest\",\"password\":\"\"}]")).status==200);
-    assert(!ap01WifiProfilesRead0041({&s,current,load,store,busy},list));
+    assert(!ap01WifiProfilesRead({&s,current,load,store,busy},list));
     assert(list.count==2&&!strcmp(list.profiles[0].password,"edited-private")&&list.profiles[0].current);unchanged(s);
     response=call(s,"GET");assert(!strstr(response.bytes.c_str(),"edited-private"));
     assert(call(s,"PUT",put(2,"[]")).status==200);
-    assert(!ap01WifiProfilesRead0041({&s,current,load,store,busy},list));
+    assert(!ap01WifiProfilesRead({&s,current,load,store,busy},list));
     assert(list.count==1&&!list.profiles[0].saved&&list.profiles[0].current);unchanged(s);
     unsigned writes=s.writes;
     for(const std::string &body:{put(2,"[]"),put(3,"[{\"ssid\":\"unknown\"}]"),
@@ -68,7 +68,7 @@ int main() {
     std::string rows="[";
     for(unsigned i=0;i<8;++i){if(i)rows+=",";rows+="{\"ssid\":\"n"+std::to_string(i)+"\",\"password\":\"p\"}";}rows+="]";
     assert(call(s,"PUT",put(3,rows)).status==200);
-    assert(!ap01WifiProfilesRead0041({&s,current,load,store,busy},list));assert(list.count==9&&list.profiles[8].current);
+    assert(!ap01WifiProfilesRead({&s,current,load,store,busy},list));assert(list.count==9&&list.profiles[8].current);
     writes=s.writes;s.failCurrent=true;assert(call(s,"PUT",put(4,"[]")).status==503&&s.writes==writes);s.failCurrent=false;
     std::string nine=rows;nine.pop_back();nine+=",{\"ssid\":\"n8\",\"password\":\"p\"}]";
     assert(call(s,"PUT",put(4,nine)).status==400&&s.writes==writes);
@@ -81,7 +81,7 @@ int main() {
     State empty;empty.ssid[0]=0;assert(call(empty,"GET").status==200&&!empty.writes);
     State boundary;
     assert(call(boundary,"PUT",put(0,"[{\"ssid\":\""+std::string(32,'s')+"\",\"password\":\""+std::string(64,'p')+"\"}]")).status==200);
-    assert(!ap01WifiProfilesRead0041({&boundary,current,load,store,busy},list)&&strlen(list.profiles[0].ssid)==32&&strlen(list.profiles[0].password)==64);
+    assert(!ap01WifiProfilesRead({&boundary,current,load,store,busy},list)&&strlen(list.profiles[0].ssid)==32&&strlen(list.profiles[0].password)==64);
     State damaged;damaged.damageAfterStore=true;
     response=call(damaged,"PUT",put(0,"[]"));
     assert(response.status==503&&strstr(response.bytes.c_str(),"store_verification_failed")&&

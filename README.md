@@ -8,7 +8,7 @@
 
 | 目录 | 内容 |
 | --- | --- |
-| [平台接口](docs/app-platform-api-v3.md) | App ABI 3／平台 3.1 合同 |
+| [平台接口](docs/app-platform-api.md) | App ABI 3／平台 3.1 合同 |
 | [包格式](docs/apx-package-format.md) | APX 容器版本 2，App ABI 3 |
 | [固件模块](tooling/firmware-modules/README.md) | 平台、维护、OTA、UI 和 ABI 3 服务 |
 | [构建工具](tooling/scripts/README.md) | 构建、打包、诊断和离线验证 |
@@ -22,11 +22,11 @@
 # 无 App 基版
 python3 -B tooling/scripts/build-firmware.py --output build/base.bin --tool-prefix /path/to/riscv-none-elf-
 # 独立 App 加载平台
-python3 -B tooling/scripts/build-firmware.py --boot-app-v3 --output build/app-platform.bin --tool-prefix /path/to/riscv-none-elf-
+python3 -B tooling/scripts/build-firmware.py --boot-app --output build/app-platform.bin --tool-prefix /path/to/riscv-none-elf-
 python3 -B tooling/scripts/test-firmware.py --manifest build/app-platform.manifest.json
 ```
 
-基础平台为原厂 **1.0.2_0055**（`roms/0055/ap01-1.0.2_0055.bin`），默认构建目标为 `0055`。输出必须使用新文件名。业务 App 单独通过 `build-app-v3.py --app-config ...` 构建，平台 ROM 与业务 App 分别构建。
+基础平台为原厂 **1.0.2_0055**（`roms/0055/ap01-1.0.2_0055.bin`），默认构建目标为 `0055`。输出必须使用新文件名。业务 App 单独通过 `build-app.py --app-config ...` 构建，平台 ROM 与业务 App 分别构建。
 
 
 来源与许可见 [NOTICE](NOTICE.md) 和 [LICENSE](LICENSE)。

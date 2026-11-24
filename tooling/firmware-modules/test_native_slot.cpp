@@ -35,17 +35,17 @@ int main(int argc,char **argv) {
     assert(original.size()>0x675034);flash=original;flash.resize(0x700000,0xff);
     Ap01SlotImage image;
     // No mapping at 0x9ffff000 exists in this host process.
-    assert(ap01InspectSlot0041(0,image));assert(image.length==original.size());
-    assert(ap01InspectSlot0041(1,image));
+    assert(ap01InspectSlot(0,image));assert(image.length==original.size());
+    assert(ap01InspectSlot(1,image));
     flash[0x675000+36]^=1;recoveryCrc(original.size());
-    assert(ap01InspectSlot0041(0,image)); // Integrity does not depend on a running-memory comparison.
+    assert(ap01InspectSlot(0,image)); // Integrity does not depend on a running-memory comparison.
     flash[0x675000]=0;recoveryCrc(original.size());
-    assert(ap01InspectSlot0041(0,image)); // Optional metadata on rescue images.
+    assert(ap01InspectSlot(0,image)); // Optional metadata on rescue images.
     flash=original;flash.resize(0x700000,0xff);flash[0x613400]^=1;
-    assert(ap01InspectSlot0041(0,image)); // Installed bytes are not rechecked against transport CRC.
+    assert(ap01InspectSlot(0,image)); // Installed bytes are not rechecked against transport CRC.
     flash=original;flash.resize(0x700000,0xff);flash[0]^=1;recoveryCrc(original.size());
-    assert(!ap01InspectSlot0041(0,image)&&!strcmp(image.error,"slot_header_crc"));
-    readFails=true;assert(!ap01InspectSlot0041(0,image)&&!strcmp(image.error,"slot_read"));
-    assert(!ap01InspectSlot0041(2,image)&&!strcmp(image.error,"slot_bounds"));
+    assert(!ap01InspectSlot(0,image)&&!strcmp(image.error,"slot_header_crc"));
+    readFails=true;assert(!ap01InspectSlot(0,image)&&!strcmp(image.error,"slot_read"));
+    assert(!ap01InspectSlot(2,image)&&!strcmp(image.error,"slot_bounds"));
     puts("slot inspection: installed metadata, rescue, header, read and bounds checks passed");
 }

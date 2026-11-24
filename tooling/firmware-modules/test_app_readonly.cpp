@@ -4,10 +4,10 @@
 #include "local_json_allocator.h"
 #include "platform_target.h"
 #include "test_app_file_store.h"
-#include "app_files_v3.h"
-#include "app_platform_api_v3.h"
-#include "app_network_client_v3.h"
-#include "app_network_v3.h"
+#include "app_files.h"
+#include "app_platform_api.h"
+#include "app_network_client.h"
+#include "app_network.h"
 #include "http.h"
 #include <fstream>
 #include <iterator>
@@ -20,7 +20,7 @@ static std::atomic_flag bindingLock=ATOMIC_FLAG_INIT;
 static std::mutex writeMutex;static std::condition_variable writeCv;
 static bool pauseWrite=false,writeEntered=false,releaseWrite=false;
 static Disk disk;static unsigned mutations=0,frames=0,failWriteAt=0;
-static Ap01AppFilesV3 *directFiles=nullptr;
+static Ap01AppFiles *directFiles=nullptr;
 static size_t largestWrite=0;static bool failEveryWrite=false;
 static int prepare(void *,const char *){++mutations;return 0;}
 static int open(void *,const char *path,unsigned mode){if(mode)++mutations;return Disk::open(&disk,path,mode);}
@@ -53,7 +53,7 @@ struct NetworkWire {
     static int accept(void *,int){return 11;}
     static int close(void *p,int){++((NetworkWire *)p)->closed;return 0;}
     static int poll(void *,int,unsigned events){return int(events);}
-    static int receive(void *p,int,uint8_t *out,uint32_t n,Ap01PeerV3 *peer){
+    static int receive(void *p,int,uint8_t *out,uint32_t n,Ap01Peer *peer){
         auto &w=*(NetworkWire *)p;++w.reads;
         if(!directFiles)assert(n<=1024);
         if(w.scenario==6){return AP01_NET_IO;}
@@ -62,7 +62,7 @@ struct NetworkWire {
         size_t take=std::min(size_t(n),std::min(w.scenario==7?size_t(4096):size_t(7),w.input.size()-w.at));
         memcpy(out,w.input.data()+w.at,take);w.at+=take;return int(take);
     }
-    static int send(void *p,int,const uint8_t *in,uint32_t n,const Ap01PeerV3 *){
+    static int send(void *p,int,const uint8_t *in,uint32_t n,const Ap01Peer *){
         auto &w=*(NetworkWire *)p;++w.writes;if(!directFiles)assert(n<=1024);
         if(w.scenario==4||(w.scenario==1&&w.writes%3==1))return AP01_NET_AGAIN;
         if(w.scenario==5&&w.output.size()>=10)return AP01_NET_IO;
@@ -72,9 +72,9 @@ struct NetworkWire {
 static void networkHttp(Ap01Application &app){
     for(unsigned scenario=0;scenario<8;++scenario){
         NetworkWire wire;wire.scenario=scenario;
-        Ap01AppNetworkV3 network({&wire,NetworkWire::listen,NetworkWire::accept,NetworkWire::close,NetworkWire::poll,NetworkWire::receive,NetworkWire::send},
+        Ap01AppNetwork network({&wire,NetworkWire::listen,NetworkWire::accept,NetworkWire::close,NetworkWire::poll,NetworkWire::receive,NetworkWire::send},
                                 &wire,NetworkWire::clock,NetworkWire::yield,18081,8767);
-        using Client=Ap01AppNetworkClientV3;
+        using Client=Ap01AppNetworkClient;
         Client client(network.table());
         assert(client.listen(18080)<0); // Maintenance port is never granted to App.
 
@@ -100,7 +100,7 @@ static void networkHttp(Ap01Application &app){
         uint8_t out=0;assert(client.receive(connection,&out,1,wire.now+10)<0);
         if(scenario==0){
             int udp=client.listen(8767,true);assert(udp>0&&client.accept(udp)<0);
-            uint8_t data[1300];Ap01PeerV3 peer{};
+            uint8_t data[1300];Ap01Peer peer{};
             wire.scenario=7;wire.input=std::string(sizeof(data),'u');wire.at=0;
             assert(client.receiveFrom(udp,data,sizeof(data),peer)==sizeof(data));
             assert(peer.ip[0]==127&&peer.ip[3]==1&&peer.port==1234&&!peer.reserved);
@@ -223,7 +223,7 @@ static void scopedHttp(Ap01Application &app,Ap01Business &business,bool &occupie
 }
 int main(int argc,char **argv){
     assert(argc==3);auto ops=disk.ops();ops.prepare=prepare;ops.open=open;ops.write=write;ops.remove=remove;ops.rename=rename;ops.mkdir=mkdir;
-    Ap01AppFilesV3 files(ops,argv[1]);directFiles=&files;
+    Ap01AppFiles files(ops,argv[1]);directFiles=&files;
     auto direct=files.table();LittleFSClass fs(direct,argv[1]);
     auto writes=[&](bool allow){return files.writes(allow);};
     assert(fs.begin(false,"/resource",10,"resource")&&!mutations);
@@ -287,9 +287,9 @@ int main(int argc,char **argv){
     // until an operation-level admission contract replaces per-call retries.
     {
         bool occupied=true;
-        Ap01AppWriteGateV3 coordinated(&occupied,[](void *p){return !*(bool *)p;},[](void *){});
+        Ap01AppWriteGate coordinated(&occupied,[](void *p){return !*(bool *)p;},[](void *){});
         assert(coordinated.writes(true));
-        Ap01AppFilesV3 scoped(ops,argv[1]);scoped.bindGate(coordinated);
+        Ap01AppFiles scoped(ops,argv[1]);scoped.bindGate(coordinated);
         auto table=scoped.table();LittleFSClass coordinatedFs(table,argv[1]);
         Ap01Business restoring(coordinatedFs,{nullptr,present},4);
         assert(restoring.begin(208,true));
@@ -321,15 +321,15 @@ int main(int argc,char **argv){
         assert(scoped.writeScope(restore,&failedResume,outcome)&&outcome==-1&&mutations==afterFailure);
         directFiles=&files;
         puts("scoped admission: busy leaves real business untouched; retry restores Bundle and write permission (host thread identity)");
-        struct Admission {Ap01PlatformApiV3 api{};Ap01AppFilesV3 *files;unsigned calls=0;} admission{{},&scoped};
+        struct Admission {Ap01PlatformApi api{};Ap01AppFiles *files;unsigned calls=0;} admission{{},&scoped};
         admission.api.abi_major=3;admission.api.abi_minor=1;admission.api.struct_bytes=sizeof(admission.api);
         admission.api.write_scope=[](void *p,int32_t (*callback)(void *),void *argument,int32_t *result)->int32_t{
             auto &a=*(Admission *)p;++a.calls;
-            return a.files->writeScope(callback,argument,*result)?AP01_APP_V3_OK:AP01_APP_V3_PENDING;
+            return a.files->writeScope(callback,argument,*result)?AP01_APP_OK:AP01_APP_PENDING;
         };
         Ap01BusinessPort resumePort{&admission,present,nullptr,nullptr,
             [](void *p,int32_t (*callback)(void *),void *argument,int32_t *result)->int32_t{
-                auto &a=*(Admission *)p;return ap01WriteScopeV3(&a.api,p,callback,argument,result);
+                auto &a=*(Admission *)p;return ap01WriteScope(&a.api,p,callback,argument,result);
             }};
         Ap01Business integrated(coordinatedFs,resumePort,7);assert(integrated.begin(214,true));
         unsigned unchanged=mutations;occupied=true;

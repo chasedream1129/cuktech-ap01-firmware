@@ -6,7 +6,7 @@
 
 `GET /api/diagnostic/versions` 返回版本 JSON；`GET /api/diagnostic/status` 同时包含这些字段。
 两者使用设备码 Bearer 鉴权、限流和维护互斥，不开放匿名访问。
-外层包含 `protocol: "ap01-diagnostic-0041-v1"`、`device_mac`、`boot_id`；版本字段如下：
+外层包含 `protocol: "ap01-diagnostic"`、`device_mac`、`boot_id`；版本字段如下：
 
 ```json
 {
@@ -43,7 +43,7 @@ App 版本取自已验证的加载清单。
 
 `native_platform.cpp` 提供默认无 App 启动入口：保持原厂页面与事件注册，通过独立窗口观察器/50ms timer 保存服务生命周期，在后台启动维护服务；窗口 DELETE 后解除订阅，下一次创建窗口时复用服务。`native_sha256.cpp` 为独立构建提供 SHA256 字节工具实现。构建/打包入口为 `tooling/scripts/build-firmware.py`，不依赖外部 App 仓库。
 
-`screen_host.h/.c` 是不依赖LVGL/ROM地址的宿主核心：调用方提供实际容量的root槽位和应用清单，每应用按稳定screen ID替换屏幕集，支持异步进入准备、双向导航、焦点锁/3秒逃生和隐藏态UI轮询。物理root不删除或重排；逻辑顺序与物理索引分开。只读 `ap01_host_api` 和 `ap01_lvgl_0041` 提供版本与结构长度。
+`screen_host.h/.c` 是不依赖LVGL/ROM地址的宿主核心：调用方提供实际容量的root槽位和应用清单，每应用按稳定screen ID替换屏幕集，支持异步进入准备、双向导航、焦点锁/3秒逃生和隐藏态UI轮询。物理root不删除或重排；逻辑顺序与物理索引分开。只读 `ap01_screens` 和 `ap01_lvgl` 提供版本与结构长度。
 
 `screen_port.h/.cpp` 通过当前地址映射绑定原厂窗口、普通页面、标签、定时器和LVGL/I4图像；为每页保留独立root/descriptor，图像帧按需分配，离开动画完成才退役源帧。实际draw回调与切入完成分开。普通控件在 `prepare` 中按需创建，`unbind` 清理逻辑页面资源；物理窗口整体由mount/unmount管理。动画期间依赖原厂idle标志，不用300ms固定延迟替代完成。
 
@@ -74,7 +74,7 @@ cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
 /tmp/ap01-screen-host-check
 ```
 
-检查覆盖两应用九root、稳定ID/重排、事务拒绝、隐藏/退役、进入超时、焦点锁、跨应用更新和逃生。完整 ROM 使用 `build-firmware.py` 构建，业务 App 使用 `build-app-v3.py --app-config ...` 独立打包。
+检查覆盖两应用九root、稳定ID/重排、事务拒绝、隐藏/退役、进入超时、焦点锁、跨应用更新和逃生。完整 ROM 使用 `build-firmware.py` 构建，业务 App 使用 `build-app.py --app-config ...` 独立打包。
 
 ## AP01 平台与外部 App 边界
 
@@ -82,7 +82,7 @@ cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
 
 外部 `codex_status` 仅拥有 Bridge 配对/绑定、C2 业务和模板显示。平台通过 `native_app_port.h` 的配对、principal 复制、在线回调连接 App；App 只观察系统 busy 门。`native_services.h` 为启动/生命周期连接，不允许在 App 入口重新实现 Flash/切槽/切网策略。菜单通过既有 window/timer 的 services 指针定位固件服务，不读取 App 私有布局，不使用全局可写 singleton 或额外线程。
 
-完整 ROM 打包和四个固定 Settings hooks 由 `tooling/scripts/build-native-app-rom.py` 负责。输出包含 NULL timer guard 与 OTA/恢复校验。`build-firmware.py` 与 `native_build.py` 统一负责独立版及 App 版的平台编译、审计、预算提取、链接与打包；外部 App 单独使用 `build-app-v3.py --app-config ...` 构建，不静态嵌入平台 ROM。`test_native_maintenance.cpp` 保留维护回归，并通过 `AP01_MAINTENANCE_ONLY_TEST=1` 在不链接 App/渲染器时验证八位码 OTA、轮换/重放、重启恢复和无稳定记录切槽。
+完整 ROM 打包和四个固定 Settings hooks 由 `tooling/scripts/build-native-app-rom.py` 负责。输出包含 NULL timer guard 与 OTA/恢复校验。`build-firmware.py` 与 `native_build.py` 统一负责独立版及 App 版的平台编译、审计、预算提取、链接与打包；外部 App 单独使用 `build-app.py --app-config ...` 构建，不静态嵌入平台 ROM。`test_native_maintenance.cpp` 保留维护回归，并通过 `AP01_MAINTENANCE_ONLY_TEST=1` 在不链接 App/渲染器时验证八位码 OTA、轮换/重放、重启恢复和无稳定记录切槽。
 
 
-App 接口见 [平台 C ABI](../../docs/app-platform-api-v3.md)。
+App 接口见 [平台 C ABI](../../docs/app-platform-api.md)。

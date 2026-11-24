@@ -15,7 +15,7 @@ PLATFORM_SOURCES = (
     'native_io.cpp', 'screen_host.c', 'screen_port.cpp',
     'native_vfs.cpp', 'native_calendar.cpp', 'native_runtime.cpp', 'runtime_libc.cpp',
     'native_sha256.cpp',  'native_device_code.cpp', 'native_wifi_profiles.cpp',
-    'apx2.cpp',
+    'app_package.cpp',
 
 
 
@@ -87,7 +87,7 @@ def read_app_config(path):
     return config
 
 
-def audit(out, prefix, json_header=None, boot_app_v3=False, rom_target='0055'):
+def audit(out, prefix, json_header=None, boot_app=False, rom_target='0055'):
     profile = load_target(rom_target)
     validate_original(profile, (ROOT / profile['original']['path']).read_bytes())
     out = out.resolve()
@@ -98,21 +98,21 @@ def audit(out, prefix, json_header=None, boot_app_v3=False, rom_target='0055'):
         raise ValueError('ArduinoJson src directory required')
     includes = [MODULES, json_header]
     sources = [MODULES / name for name in PLATFORM_SOURCES]
-    sources += [MODULES / ('native_platform_v3.cpp' if boot_app_v3 else 'native_platform.cpp')]
-    if boot_app_v3:
-        sources += [MODULES/name for name in ('native_exec_memory_v3.cpp','app_boot_v3.cpp','app_binding_v3.cpp','app_files_v3.cpp',
-                                             'app_network_v3.cpp','native_app_platform_v3.cpp',
-                                             'app_manifest_v3.cpp','app_set_boot_v3.cpp','native_app_set_v3.cpp',
-                                             'app_set_files_v3.cpp','native_app_file_boot_v3.cpp','app_supervision_v3.cpp','app_set_journal_v3.cpp','app_set_selection_v3.cpp',
-                                             'app_set_begin_v3.cpp','app_set_download_v3.cpp','app_set_commit_v3.cpp',
-                                             'app_set_http_v3.cpp','app_set_service_v3.cpp','app_set_cleanup_v3.cpp')]
+    sources += [MODULES / ('native_collection_platform.cpp' if boot_app else 'native_platform.cpp')]
+    if boot_app:
+        sources += [MODULES/name for name in ('native_exec_memory.cpp','app_boot.cpp','app_binding.cpp','app_files.cpp',
+                                             'app_network.cpp','native_app_platform.cpp',
+                                             'app_manifest.cpp','app_set_boot.cpp','native_app_set.cpp',
+                                             'app_set_files.cpp','native_app_file_boot.cpp','app_supervision.cpp','app_set_journal.cpp','app_set_selection.cpp',
+                                             'app_set_begin.cpp','app_set_download.cpp','app_set_commit.cpp',
+                                             'app_set_http.cpp','app_set_service.cpp','app_set_cleanup.cpp')]
     if len({p.stem for p in sources}) != len(sources):
         raise ValueError('Source object names must be unique')
     flags = FLAGS + ['-I' + str(p) for p in includes]
     headers = sorted({p for directory in includes for p in directory.rglob('*')
                       if p.is_file() and p.suffix in ('.h', '.hpp', '.inc')})
     report = {'passed': False, 'scope': 'firmware-owned RV32 audit; execution verified separately',
-              'boot_app_v3': boot_app_v3, 'executable_backend_verified': False,
+              'boot_app': boot_app, 'executable_backend_verified': False,
               'runtime': 'platform', 'firmware_target': 'cuktech-ap01-' + rom_target,
               'rom_target': rom_target, 'target_profile_sha256': profile_identity(rom_target),
               'flashable': False, 'hardware_verified': False, 'flags': flags, 'objects': [],

@@ -2,9 +2,9 @@
 
 当前加载平台基于原厂 **1.0.2_0055**，修改版为 **0.1.3**。固件 Release 与业务 App 包分别构建、分别发布，固件发布流程见 [版本发布](releasing.md)；本格式版本不随固件 tag 改变。
 
-写入器和生产加载器使用 App ABI 3。容器版本为 2，头部为 256 字节。平台函数表 3.1 与包头 ABI 3/0 是不同层次，见 [平台接口](app-platform-api-v3.md)。
+写入器和生产加载器使用 App ABI 3。容器版本为 2，头部为 256 字节。平台函数表 3.1 与包头 ABI 3/0 是不同层次，见 [平台接口](app-platform-api.md)。
 
-三个入口是 start、event、health。App 代码和已发布回调保留至重启，不提供 prepare_stop/stop 或在线卸载。接口定义见 `tooling/firmware-modules/app_abi_v3.h`；生产实现为 `apx2.h/.cpp`，离线写入器为 `tooling/scripts/apx2.py`。
+三个入口是 start、event、health。App 代码和已发布回调保留至重启，不提供 prepare_stop/stop 或在线卸载。接口定义见 `tooling/firmware-modules/app_abi.h`；生产实现为 `app_package.h/.cpp`，离线写入器为 `tooling/scripts/app_package.py`。
 
 所有整数为无符号小端 uint32；不序列化本机结构体。文件为 256 字节头、初始化映像、BASE32 修正记录，不允许尾随字节。
 
@@ -38,8 +38,8 @@ text、rodata、data 顺序排列、不重叠；中间对齐填充必须为零�
 target 必须落在实际 text、rodata、data 或 bss 内，不能指向填充和末尾之后。加载后该字变为 `base + target`。
 不接受 ELF 重定位类型、任意符号或原厂地址修正。外部服务须通过 ABI 3 的版本化服务表传入。
 
-`apx2Validate` 不分配内存、不执行代码，读失败或拒绝时输出视图清零。每次读请求不超过 256 字节。
-`apx2Load` 先完整校验，再检查调用者提供的容量、16 字节基址对齐和 RV32 地址溢出，复制、清 bss、应用修正。
+`appPackageValidate` 不分配内存、不执行代码，读失败或拒绝时输出视图清零。每次读请求不超过 256 字节。
+`appPackageLoad` 先完整校验，再检查调用者提供的容量、16 字节基址对齐和 RV32 地址溢出，复制、清 bss、应用修正。
 复制开始后的读失败清零目标区域；调用者不得执行失败映像。
 调用者必须在整个校验/加载期间独占不可变文件，并负责可执行内存分配、缓存同步和资源排空；核心不提供文件锁或内存隔离。
 SHA256 证明内容一致性，不提供发布者签名；安装授权由固件独立维护协议负责。
@@ -47,8 +47,8 @@ SHA256 证明内容一致性，不提供发布者签名；安装授权由固件�
 ## 检查
 
 ```sh
-mkdir -p build/apx2-check
-python3 -B tooling/scripts/test-apx2.py --out build/apx2-check
+mkdir -p build/app_package-check
+python3 -B tooling/scripts/test-app_package.py --out build/app_package-check
 ```
 
 覆盖 ABI 3 合法包、非支持 ABI 拒绝、保留入口非零、两基址修正、BSS、截断、读失败、摘要和资源预算。格式检查不等于硬件运行验收。

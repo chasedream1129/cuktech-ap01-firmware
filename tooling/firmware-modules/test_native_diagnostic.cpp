@@ -19,7 +19,7 @@ static bool busy(void *p){return ((State *)p)->busy;}
 static Ap01HttpReply call(const Ap01DiagnosticPort &port,const char *path,const char *method,const char *body) {
     Ap01HttpRequest r{};r.path=path;r.method=method;r.contentType="application/json";
     r.body=(const uint8_t *)body;r.length=strlen(body);
-    return ap01DiagnosticHttp0041(port,r,"34F01557210B",123);
+    return ap01DiagnosticHttp(port,r,"34F01557210B",123);
 }
 int main() {
     State s;Ap01DiagnosticPort port{&s,file,flash,busy};
@@ -31,12 +31,12 @@ int main() {
     assert(version["rom"]["modified_version"]=="0.1.3");
     assert(version["rom"]["supports_app"]==false && version["apps"].is<ArduinoJson::JsonArray>());
     assert(version["apps"].size()==0 && version["apps_scope"]=="loaded_this_boot");
-    Ap01ManifestV3 manifest;manifest.count=3;manifest.order[0]=1;manifest.order[1]=0;
+    Ap01Manifest manifest;manifest.count=3;manifest.order[0]=1;manifest.order[1]=0;
     strcpy(manifest.entries[0].id,"peer");strcpy(manifest.entries[0].version,"0.2.0-peer");
     strcpy(manifest.entries[1].id,"codex_status");strcpy(manifest.entries[1].version,"0.18.108-ap01");
-    Ap01RuntimeSnapshotV3 snapshot;snapshot.manifest=&manifest;snapshot.started=2;
+    Ap01RuntimeSnapshot snapshot;snapshot.manifest=&manifest;snapshot.started=2;
     port.context=&snapshot;port.romBuild="0123456789abcdef0123456789abcdef";
-    port.runtime=[](void *p){return *(Ap01RuntimeSnapshotV3 *)p;};
+    port.runtime=[](void *p){return *(Ap01RuntimeSnapshot *)p;};
     reply=call(port,"/api/diagnostic/versions","GET","");
     assert(reply.status==200 && !ArduinoJson::deserializeJson(version,reply.bytes.c_str()));
     assert(version["rom"]["supports_app"]==true && version["rom"]["build_id"]==port.romBuild);
@@ -55,8 +55,8 @@ int main() {
     assert(call(port,"/api/diagnostic/versions","GET","").status==503);
     assert(call(port,"/api/diagnostic/versions","POST","{}").status==405);
     port.runtime=nullptr;port.romBuild=nullptr;port.context=&s;
-    Ap01WifiTrace0041 trace;
-    port.trace=[](void *p,Ap01WifiTraceSnapshot0041 &out){return ((Ap01WifiTrace0041 *)p)->read(out);};
+    Ap01WifiTrace trace;
+    port.trace=[](void *p,Ap01WifiTraceSnapshot &out){return ((Ap01WifiTrace *)p)->read(out);};
     port.context=&trace;
     for(int i=0;i<24;++i)trace.add(i,1,i,-1,2,3);
     reply=call(port,"/api/diagnostic/status","GET","");
@@ -65,7 +65,7 @@ int main() {
     assert(reply.status==200&&events.size()==16&&events[0]["seq"]==9&&events[15]["seq"]==24);
     assert(parsed["wifi_trace"]["capacity"]==16&&parsed["wifi_trace"]["dropped"]==0);
     for(auto item:events)assert(item.as<ArduinoJson::JsonObject>().size()==7);
-    port.trace=[](void *,Ap01WifiTraceSnapshot0041 &){return false;};
+    port.trace=[](void *,Ap01WifiTraceSnapshot &){return false;};
     assert(call(port,"/api/diagnostic/status","GET","").status==503);
     port.trace=nullptr;port.context=&s;
     const char *ok="{\"device_mac\":\"34F01557210B\",\"path\":\"/data/wapi.conf\",\"offset\":0,\"length\":1024}";

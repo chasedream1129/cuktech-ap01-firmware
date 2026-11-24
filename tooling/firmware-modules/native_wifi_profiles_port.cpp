@@ -60,6 +60,6 @@ int store(void *, const uint8_t *bytes, unsigned length) {
 }
 }
 
-Ap01WifiProfilesPort ap01WifiProfilesNativePort0041(void *context, bool (*busy)(void *)) {
+Ap01WifiProfilesPort ap01WifiProfilesNativePort(void *context, bool (*busy)(void *)) {
     return {context,current,load,store,busy};
 }

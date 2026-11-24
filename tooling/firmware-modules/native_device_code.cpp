@@ -76,14 +76,14 @@ int generate(const Ap01VfsOps &io, bool (*random)(void *, uint8_t *, size_t),
 }
 }
 
-int ap01DeviceCodeLoad0041(const Ap01VfsOps &io, char out[9]) {
+int ap01DeviceCodeLoad(const Ap01VfsOps &io, char out[9]) {
     char code[9]; int result = readCode(io, Stored, code);
     if (!result) memcpy(out, code, 9);
     return result;
 }
-int ap01DeviceCodeEnsure0041(const Ap01VfsOps &io, bool (*random)(void *, uint8_t *, size_t),
+int ap01DeviceCodeEnsure(const Ap01VfsOps &io, bool (*random)(void *, uint8_t *, size_t),
                              void *context, char out[9]) {
-    int result = ap01DeviceCodeLoad0041(io, out);
+    int result = ap01DeviceCodeLoad(io, out);
     if (result != -2) return result;
     // Recover a fully written first-generation record without rotating it.
     char pending[9]; result = readCode(io, Temporary, pending);
@@ -91,9 +91,9 @@ int ap01DeviceCodeEnsure0041(const Ap01VfsOps &io, bool (*random)(void *, uint8_
     if (result != -2) return result;
     return generate(io, random, context, nullptr, out);
 }
-int ap01DeviceCodeRegenerate0041(const Ap01VfsOps &io, bool (*random)(void *, uint8_t *, size_t),
+int ap01DeviceCodeRegenerate(const Ap01VfsOps &io, bool (*random)(void *, uint8_t *, size_t),
                                  void *context, char out[9]) {
-    char previous[9]; int result = ap01DeviceCodeLoad0041(io, previous);
+    char previous[9]; int result = ap01DeviceCodeLoad(io, previous);
     if (result && result != -2 && result != -22) return result;
     return generate(io, random, context, result ? nullptr : previous, out);
 }
