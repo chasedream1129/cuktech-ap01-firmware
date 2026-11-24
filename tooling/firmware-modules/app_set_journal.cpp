@@ -39,7 +39,7 @@ bool valid(const Ap01SetRecord &r){
     }
     return false;
 }
-const char *path(unsigned i){return i?"/resource/app-store/update.1":"/resource/app-store/update.0";}
+const char *path(unsigned i){return i?"/resource/app-store/journal.1":"/resource/app-store/journal.0";}
 }
 bool ap01EncodeSetRecord(const Ap01SetRecord &r,uint8_t *out){
     memset(out,0,AP01_SET_RECORD_BYTES);if(!valid(r))return false;

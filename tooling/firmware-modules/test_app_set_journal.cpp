@@ -25,7 +25,7 @@ using P=Ap01SetPhase;using R=Ap01SetJournalResult;
 static unsigned checks;
 #define CHECK(x) do {++checks;if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);abort();}}while(0)
 static const uint8_t mac[6]={1,2,3,4,5,6};
-static const char *paths[]={"/resource/app-store/update.0","/resource/app-store/update.1"};
+static const char *paths[]={"/resource/app-store/journal.0","/resource/app-store/journal.1"};
 struct Disk {
     std::map<std::string,std::vector<uint8_t>> files;
     std::string opened;
@@ -45,7 +45,7 @@ struct Disk {
         v.read=[](void *p,int,void *b,size_t n){auto &d=*(Disk*)p;if(d.failRead)return -1;
             n=std::min(n,d.files[d.opened].size()-d.position);memcpy(b,d.files[d.opened].data()+d.position,n);d.position+=n;return int(n);};
         v.write=[](void *p,int,const void *b,size_t n){auto &d=*(Disk*)p;++d.writes;
-            int cap=d.journalCut>=0&&d.opened.find("/update.")!=std::string::npos?d.journalCut:d.cut;
+            int cap=d.journalCut>=0&&d.opened.find("/journal.")!=std::string::npos?d.journalCut:d.cut;
             size_t keep=std::min(n,size_t(cap));auto src=(const uint8_t*)b;
             if(d.append)d.files[d.opened].insert(d.files[d.opened].end(),src,src+keep);
             else d.files[d.opened].assign(src,src+keep);return d.lost||(d.lostWriteAt&&d.writes==d.lostWriteAt)?-1:int(keep);};
@@ -118,6 +118,13 @@ static void recovery(){
     r.phase=P::FailedRolledBack;CHECK(e.save(r)==R::Ok);retry=initial();retry.transaction[0]=2;CHECK(e.save(retry)==R::Ok);
 }
 static void corrupt(){
+    Disk retired;
+    retired.files["/resource/app-store/update.0"]={1,2,3};
+    retired.files["/resource/app-store/update.1"]={4,5,6};
+    Ap01SetJournal fresh(retired.ops(),mac);
+    CHECK(fresh.load()==R::Empty&&fresh.save(initial())==R::Ok);
+    CHECK(retired.files["/resource/app-store/update.0"]==std::vector<uint8_t>({1,2,3}));
+    CHECK(retired.files["/resource/app-store/update.1"]==std::vector<uint8_t>({4,5,6}));
     auto a=initial();
     for(int kind=0;kind<8;++kind){Disk d;install(d,0,a);auto b=a;
         if(kind==0)b.requestDigest[0]++;if(kind==1)b.sequence=3;

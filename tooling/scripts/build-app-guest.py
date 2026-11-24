@@ -26,7 +26,7 @@ if a.snapshot:
     snapshot=json.loads(a.snapshot.read_text());snapshot_hash=native.sha(a.snapshot)
     assert snapshot['captured_before_modeled_reboot'] and snapshot['reply']['phase']=='switch_pending'
     files={name:bytes.fromhex(value) for name,value in snapshot['files'].items()}
-    slots=[files.get('/resource/app-store/update.'+str(i),b'') for i in range(2)]
+    slots=[files.get('/resource/app-store/journal.'+str(i),b'') for i in range(2)]
     if a.resume_journals:
         saved=a.resume_journals.read_bytes();assert len(saved)==648
         lengths=struct.unpack_from('<II',saved);assert all(n in (0,320) for n in lengths)

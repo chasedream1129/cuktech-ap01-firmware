@@ -280,7 +280,7 @@ int main(int argc,char **argv){
         strcpy(record.principal,"owner");record.changedMask=record.readyMask=3;record.changedBytes=real.size()+peer.size();
         if(fault==4){record.trialStarts=1;record.trialBoot=28;}
         uint8_t bytes[320];assert(ap01EncodeSetRecord(record,bytes));
-        disk.files["/resource/app-store/update.0"]={bytes,bytes+320};
+        disk.files["/resource/app-store/journal.0"]={bytes,bytes+320};
         Ap01SetJournal journal(disk.io(),record.mac);assert(journal.load()==Ap01SetJournalResult::Ok);
         Ap01SetSelector selector(journal,29);
         Ap01NativeAppFileBoot boot(29,disk.io(),{&backend,nullptr,Store::reserve,Store::publish},limits,1u<<22);

@@ -39,8 +39,8 @@ static int openFile(void *p,const char *path,unsigned flags){
     constexpr unsigned prefix=sizeof("/resource/app-store/manifests/")-1;
     for(unsigned i=0;i<32;++i){manifestPath[prefix+2*i]=hex[s.manifest.bytes[32+i]>>4];manifestPath[prefix+2*i+1]=hex[s.manifest.bytes[32+i]&15];}
     memcpy(manifestPath+prefix+64,".amf",sizeof(".amf"));
-    if(!strcmp(path,"/resource/app-store/update.0"))chosen=&s.journals[0];
-    else if(!strcmp(path,"/resource/app-store/update.1"))chosen=&s.journals[1];
+    if(!strcmp(path,"/resource/app-store/journal.0"))chosen=&s.journals[0];
+    else if(!strcmp(path,"/resource/app-store/journal.1"))chosen=&s.journals[1];
     else if(!strcmp(path,manifestPath))chosen=&s.manifest;
     else for(auto &v:s.packages){char name[112]="/resource/app-store/packages/";const char *hex="0123456789abcdef";
         for(unsigned i=0;i<32;++i){name[29+2*i]=hex[v.bytes[192+i]>>4];name[30+2*i]=hex[v.bytes[192+i]&15];}
@@ -103,8 +103,8 @@ extern "C" __attribute__((section(".text.guest_entry"))) int guest_entry(uint32_
     Ap01ManifestLimits limits{8,1u<<24,1u<<23,1u<<23,1u<<20,4,16,127,1u<<25,1u<<20};
     Ap01VfsOps io{};io.context=&model;io.open=openFile;io.close=closeFile;io.read=readFile;io.size=fileSize;
     io.exists=[](void *p,const char *path){auto &s=*(CollectionModel*)p;
-        if(!strcmp(path,"/resource/app-store/update.0"))return int(s.journals[0].size!=0);
-        if(!strcmp(path,"/resource/app-store/update.1"))return int(s.journals[1].size!=0);
+        if(!strcmp(path,"/resource/app-store/journal.0"))return int(s.journals[0].size!=0);
+        if(!strcmp(path,"/resource/app-store/journal.1"))return int(s.journals[1].size!=0);
         return 0;};
     io.write=[](void *p,int fd,const void *bytes,size_t size){auto &s=*(CollectionModel*)p;
         if(!s.worker||fd!=10||!s.file||size!=320)return -1;
