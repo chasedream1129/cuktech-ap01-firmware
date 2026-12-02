@@ -11,6 +11,7 @@ struct Ap01SupervisorSnapshot {
     int32_t fault_health=0;
     uint32_t app_index,count,sampled_at;int32_t health[AP01_MANIFEST_APPS];
     Ap01RebootState reboot=Ap01RebootState::Idle;
+    bool updateHold=false;
     uint32_t journal_result=UINT32_MAX,journal_phase=0;
 };
 // Manifest is immutable once a terminal boot result is published. The running

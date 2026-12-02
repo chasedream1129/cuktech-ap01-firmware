@@ -1,11 +1,11 @@
 #pragma once
 #include "native_http.h"
 #include <stdint.h>
-enum class Ap01SetHttpAction {Status,Result,Begin,Chunk,Ready,Commit,Cancel};
+enum class Ap01SetHttpAction {Status,Result,Begin,Chunk,Ready,Commit,Cancel,RetryRollback};
 struct Ap01SetHttpCommand {
     Ap01SetHttpAction action=Ap01SetHttpAction::Status;
     uint8_t transaction[16]{},expected[32]{};
-    uint64_t expectedVersion=0;
+    uint64_t expectedVersion=0,expectedSequence=0;
     uint32_t index=0,offset=0;
     const uint8_t *bytes=nullptr;uint32_t length=0;
 };

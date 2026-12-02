@@ -1,4 +1,5 @@
 #include "native_app_platform.h"
+#include "boot_trace.h"
 #include "native_vfs.h"
 #include "native_io.h"
 #include <stdlib.h>
@@ -37,7 +38,10 @@ Ap01NativeAppPlatform::Ap01NativeAppPlatform(Ap01NativeAppShared &host,const Ap0
     :Ap01NativeAppPlatform(host.bootId,backend,entry,true,&host){}
 Ap01NativeAppPlatform::Ap01NativeAppPlatform(uint64_t boot,const Ap01BootPort &backend,const Ap01ManifestEntry &entry,bool bounded,Ap01NativeAppShared *owner)
     :executable(backend),grant(entry),boundedGrant(bounded),files(ap01RomVfs(),privateRoot),
-     network(ap01NativeAppNetworkPort(),this,clock,yield,entry.tcp,entry.udp),
+     network(ap01NativeAppNetworkPort(),this,clock,yield,entry.tcp,entry.udp,entry.tcp==18081?+[](void *p,Ap01NetEvent event,int value){
+         auto *app=(Ap01NativeAppPlatform *)p;
+         if(app->shared)app->shared->services.networkEvent(0,event,value);
+     }:nullptr),
      loader({this,maintenanceReady,reserve,publish}){
     validGrant=validId(grant.id)&&grant.tasks<=4&&grant.pages<=AP01_SCREEN_SET_LIMIT&&
         !(grant.capabilities&~AP01_CODEX_CAPS)&&grant.tcp!=18080&&grant.udp!=18080;
@@ -105,6 +109,7 @@ bool Ap01NativeAppPlatform::maintenanceReady(void *p){auto *s=(Ap01NativeAppPlat
 bool Ap01NativeAppShared::bindWindow(void *root,void (*stock)(void *)){
     if(!root||!stock||window.win)return false;
     window.win=root;window.stock=stock;window.context=this;window.poll=poll;window.event=event;window.services=&services;
+    window.update_progress=&services.progress;
     auto port=ap01_window_port(&window);
     if(ap01_host_init(&host,&port,apps,0)!=AP01_HOST_OK||!ap01_window_bind(&window))return false;
     for(unsigned i=0;i<count;++i){auto &app=*contexts[i];app.refreshWindow();
@@ -125,32 +130,49 @@ void Ap01NativeAppShared::blocked(ap01_screen_host *h,int blocked){
 void Ap01NativeAppShared::poll(void *p){
     auto &s=*(Ap01NativeAppShared *)p;s.heartbeat.store(uint32_t(ap01_native::nowMs()),std::memory_order_release);
     if(s.pollHook&&s.window.win)s.pollHook(s.pollContext,false);
-    bool blocked=s.services.busy();
-    for(unsigned i=0;i<s.count;++i){s.dispatch=s.contexts[i];Ap01NativeAppPlatform::tick(s.dispatch);blocked|=s.dispatch->uiBlocked;}
+    bool maintenanceBusy=s.services.busy(),appBlocked=false;
+    bool blocked=maintenanceBusy;
+    for(unsigned i=0;i<s.count;++i){s.dispatch=s.contexts[i];Ap01NativeAppPlatform::tick(s.dispatch);appBlocked|=s.dispatch->uiBlocked;}
     s.dispatch=nullptr;
+    blocked|=appBlocked;
     if(s.capacity>1){ap01_host_set_blocked(&s.host,blocked);ap01_host_poll(&s.host,uint32_t(ap01_native::nowMs()));}
+#ifdef __riscv
+    if(s.services.bootTracing()) {
+        unsigned state=(s.host.phase&255u)|((s.host.blocked!=0)<<8)|(maintenanceBusy<<9)|
+            (appBlocked<<10)|((s.host.locked!=0)<<11)|((s.host.app_count&255u)<<16);
+        s.services.bootEvent(Ap01BootEvent::AppState,state);
+    }
+#endif
     if(s.pollHook&&s.window.win)s.pollHook(s.pollContext,true);
 }
 void Ap01NativeAppShared::event(void *p,void *e){
     auto &s=*(Ap01NativeAppShared *)p;unsigned code=ap01_event_code(e);
     bool deleting=code==0x29&&ap01_event_target(e)==s.window.win;
     if(s.capacity>1&&(code==1||code==0xb))ap01_host_button(&s.host,code==1,uint32_t(ap01_native::nowMs()));
+    auto stock=[&](){
+        bool trace=code==0x11&&s.window.win&&ap01BootTracing(s.window.services);
+        unsigned before=trace?ap01_window_active(&s.window):0;
+        unsigned key=trace?ap01_event_key(e):0;
+        s.window.stock(e);
+        if(trace&&s.window.win&&(key==0x13||key==0x14||key==10))
+            ap01BootEvent(Ap01BootEvent::StockKey,(before&255)|((ap01_window_active(&s.window)&255)<<8)|(key<<16));
+    };
     bool delivered=false;
     for(unsigned i=0;i<s.count;++i){auto &app=*s.contexts[i];s.dispatch=&app;if(app.appEvent){app.appEvent(app.appInstance,e);delivered=true;}}
     s.dispatch=nullptr;
-    if(!delivered&&s.capacity==1&&s.window.stock)s.window.stock(e);
+    if(!delivered&&s.capacity==1&&s.window.stock)stock();
     if(deleting){s.windowPresent.store(false,std::memory_order_release);ap01_host_destroy(&s.host);ap01_window_detach(&s.window);
         for(unsigned i=0;i<s.count;++i){s.contexts[i]->attached=false;s.contexts[i]->appWindow.win=nullptr;}return;}
     if(s.capacity>1&&code==0x11){
         if(s.services.busy()||s.host.blocked){
             ap01_host_cancel(&s.host);
-            if(!ap01_host_current(&s.host)&&s.window.stock)s.window.stock(e);
+            if(!ap01_host_current(&s.host)&&s.window.stock)stock();
             return;
         }
         unsigned key=ap01_event_key(e);int consumed=key==0x13?ap01_host_rotate(&s.host,1,uint32_t(ap01_native::nowMs())):
             key==0x14?ap01_host_rotate(&s.host,-1,uint32_t(ap01_native::nowMs())):key==10?ap01_host_short(&s.host):0;
-        if(!consumed&&s.window.stock)s.window.stock(e);
-    }else if(!delivered&&s.capacity>1&&s.window.stock)s.window.stock(e);
+        if(!consumed&&s.window.stock)stock();
+    }else if(!delivered&&s.capacity>1&&s.window.stock)stock();
 }
 void Ap01NativeAppPlatform::tick(void *p){
     auto &s=*(Ap01NativeAppPlatform *)p;
@@ -217,7 +239,9 @@ bool Ap01NativeAppPlatform::publish(void *p,const Ap01BootMemory &memory,const A
     return s.executable.publish(s.executable.context,memory,view,entries);
 }
 Ap01BootResult Ap01NativeAppPlatform::boot(const AppPackageReader &reader,const AppPackageLimits &limits,const uint8_t expected[32]){
-    return loader.boot(reader,limits,expected,api,this);
+    auto result=loader.boot(reader,limits,expected,api,this);
+    if(result==Ap01BootResult::Failed)network.retire();
+    return result;
 }
 bool Ap01NativeAppPlatform::writes(bool allow){
     return shared&&shared->capacity==1&&shared->writes(allow);

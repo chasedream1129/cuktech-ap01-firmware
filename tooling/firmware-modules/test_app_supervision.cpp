@@ -41,8 +41,8 @@ int main(){
      expect(s,State::Fault,Fault::UiStale);}
     {Ap01AppSupervision s;s.publish(100,good,2);s.tick(100,1,true,100,true);s.allowUiRecovery();
      s.tick(5101,1,true,5101,true);expect(s,State::Fault,Fault::UiStale);
-     s.publish(5200,pending,2);s.tick(5200,1,true,5200,true);expect(s,State::Fault,Fault::UiStale);
-     s.publish(5300,good,2);s.tick(5300,1,true,5300,false);expect(s,State::Fault,Fault::UiStale);
+     s.publish(5200,pending,2);s.tick(5200,1,true,5200,true);expect(s,State::Starting);
+     s.publish(5300,good,2);s.tick(5300,1,true,5300,false);expect(s,State::WindowAbsent);
      s.tick(5300,1,true,5300,true);expect(s,State::Healthy);
      s.tick(10301,1,true,10301,true);expect(s,State::Fault,Fault::UiStale);
      s.publish(10400,bad,8);s.tick(10400,1,true,10400,true);expect(s,State::Fault,Fault::AppFailed);

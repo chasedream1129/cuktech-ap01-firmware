@@ -23,6 +23,7 @@ void *monitor(void *p){
 }
 void *start(void *p){
     auto &platform=*(Ap01NativeAppFileBoot *)p;
+    platform.set().shared().startBootDiagnostics();
     uint32_t watcher=0;
     if(ap01_native::thread(&watcher,"ap01-watch",monitor,4096,p))platform.workerFailed();
     platform.set().shared().appUpdate(&platform,[](void *p,const Ap01HttpRequest &request,const char *principal,uint64_t now){
@@ -55,6 +56,7 @@ void *start(void *p){
     // existing packages and business files are already charged by statfs used.
     Ap01SetService service(ap01RomVfs(),journal,platform.set().shared().transactionGate(),
         platform.installReboot(),platform.installLimits(),mac,platform.set().shared().bootIdentity(),1u<<18);
+    service.updateProgress(platform.set().shared().updateProgress());
     service.runtime(&platform,[](void *p){return ((Ap01NativeAppFileBoot *)p)->runtime();});
     platform.attachInstaller(&service);
     platform.set().shared().endAppOperation();

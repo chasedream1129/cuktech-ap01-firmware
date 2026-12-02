@@ -1,5 +1,6 @@
 #pragma once
 #include "app_set_http.h"
+#include "update_progress.h"
 #include "app_set_begin.h"
 #include "app_set_download.h"
 #include "app_set_commit.h"
@@ -22,6 +23,12 @@ class Ap01SetService {
     uint8_t commitTransaction[16]{};
     void *runtimeContext=nullptr;
     Ap01RuntimeSnapshot (*runtimeSnapshot)(void *)=nullptr;
+    Ap01UpdateProgress *progress=nullptr;
+    Ap01SetPhase displayedPhase{};
+    bool rebootFailureShown=false;
+    void publish(Ap01UpdatePhase,unsigned index=8,const char *error=nullptr);
+    void unknown(const uint8_t transaction[16]);
+    void syncProgress();
     bool frozen=false,cleanupAttempted=false;
     uint32_t cleanupAt=0;
     bool readManifest(std::unique_ptr<ManifestFile> &,const uint8_t *,uint64_t);
@@ -30,6 +37,7 @@ class Ap01SetService {
 public:
     Ap01SetService(const Ap01VfsOps &,Ap01SetJournal &,Ap01AppWriteGate &,Ap01AppReboot &,
         const Ap01ManifestLimits &,const uint8_t mac[6],uint64_t boot,uint64_t maintenanceReserve);
+    void updateProgress(Ap01UpdateProgress &screen){progress=&screen;}
     void runtime(void *context,Ap01RuntimeSnapshot (*snapshot)(void *)){runtimeContext=context;runtimeSnapshot=snapshot;}
     // Boot worker, under the same operation lease as handle().
     void tick(uint32_t now);

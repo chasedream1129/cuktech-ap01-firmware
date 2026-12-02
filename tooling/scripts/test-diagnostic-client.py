@@ -45,3 +45,85 @@ with tempfile.TemporaryDirectory(prefix='ap01-diag-client-') as directory:
     except ValueError:pass
     else:raise AssertionError('corrupt chunk accepted')
 print('AP01 diagnostic client: passed')
+
+# Read the same ANL1 format from multiple authenticated file exports.
+import struct
+import urllib.error
+
+def network_record(seq, boot):
+    raw=bytearray(client.NETWORK_ROW_BYTES)
+    raw[:4]=b'ANL1'
+    struct.pack_into('<5I',raw,4,seq,boot,0,300000,0)
+    raw[32:64]=b'a'*32
+    struct.pack_into('<I',raw,20*4,64)
+    struct.pack_into('<I',raw,44*4,1)
+    struct.pack_into('<I',raw,len(raw)-4,zlib.crc32(raw[:-4]))
+    return bytes(raw)
+
+files={'/resource/ap01-diag/netlog.0':network_record(1,111)+b'ANL',
+       '/resource/ap01-diag/netlog.1':network_record(3,222)}
+def network_request(host,key,identity,op,body=None):
+    assert identity==mac and key=='01234567'
+    if op=='status':return {'boot_id':7}
+    if body['path'] not in files:
+        raise urllib.error.HTTPError('',404,'absent',None,None)
+    raw=files[body['path']]
+    out=response(raw[body['offset']:body['offset']+body['length']],len(raw))
+    out['offset']=body['offset'];return out
+
+with patch.object(client,'request',network_request):
+    result=client.read_network_log('unused','01234567',mac,7)
+    assert result['missing_ranges']==[[2,2]]
+    assert result['incomplete_banks']==[{'bank':0,'offset':192}]
+    assert [r['boot_id'] for r in result['records']]==[111,222]
+    assert result['records'][0]['app']['close_busy']==64
+    assert result['records'][0]['app']['close_errors']==1
+print('AP01 persistent network log export: passed')
+with tempfile.TemporaryDirectory(prefix='ap01-netlog-client-') as folder:
+    root=Path(folder)
+    credential=root/'code.json'
+    credential.write_text(json.dumps({'device_mac':mac,'device_code':'01234567'}))
+    target=root/'report.json'
+    args=['diagnostic','--host','unused','--token-file',str(credential),'--mac',mac,
+          '--operation','network-log','--output',str(target)]
+    with patch('sys.argv',args),patch.object(client,'request',network_request),patch('builtins.print'):
+        client.main()
+        assert target.stat().st_mode & 0o777==0o600
+        assert json.loads(target.read_text())==result
+        try:client.main()
+        except FileExistsError:pass
+        else:raise AssertionError('existing export replaced')
+
+def boot_record(seq, boot, value):
+    raw=bytearray(512 if seq==8 else client.BOOT_ROW_BYTES)
+    raw[:4]=b'ABL1' if seq==8 else b'ABL2'
+    struct.pack_into('<IQi5I',raw,4,seq,boot,1,250,1,0,120,0)
+    raw[40:72]=b'b'*32
+    struct.pack_into('<IIi',raw,72,100,1,value)
+    struct.pack_into('<I',raw,len(raw)-4,zlib.crc32(raw[:-4]))
+    return bytes(raw)
+
+files={'/resource/ap01-diag/bootlog.0':boot_record(9,222,1 | 0xb00),
+       '/resource/ap01-diag/bootlog.1':boot_record(8,111,255),
+       '/resource/ap01-diag/bootlog.2':b'ABL1'}
+with patch.object(client,'request',network_request):
+    trace=client.read_boot_log('unused','01234567',mac,7)
+    assert trace['invalid_banks']==[2]
+    assert [r['boot_id'] for r in trace['records']]==[111,222]
+    assert trace['records'][0]['events'][0]['page'] is None
+    assert trace['records'][1]['events'][0]['visible'] and trace['records'][1]['events'][0]['awake']
+    assert trace['records'][1]['maintenance_heartbeat_ms']==120
+with tempfile.TemporaryDirectory(prefix='ap01-bootlog-client-') as folder:
+    root=Path(folder)
+    credential=root/'code.json'
+    credential.write_text(json.dumps({'device_mac':mac,'device_code':'01234567'}))
+    target=root/'boot.json'
+    args=['diagnostic','--host','unused','--token-file',str(credential),'--mac',mac,
+          '--operation','boot-log','--output',str(target)]
+    with patch('sys.argv',args),patch.object(client,'request',network_request),patch('builtins.print'):
+        client.main()
+        assert target.stat().st_mode & 0o777==0o600
+        assert json.loads(target.read_text())==trace
+brightness=client.decode_boot_event(5,2,18 | (71 << 8) | (1 << 16))
+assert brightness['setting']==18 and brightness['pwm_requested']==71 and brightness['driver_fd_open']
+print('AP01 persistent boot log export: passed')

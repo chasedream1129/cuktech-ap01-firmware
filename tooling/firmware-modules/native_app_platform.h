@@ -41,9 +41,11 @@ public:
     bool tryAppOperation(){return services.tryAppOperation();}
     void endAppOperation(){services.endAppOperation();}
     uint64_t bootIdentity()const{return bootId;}
+    void startBootDiagnostics(){services.startBootDiagnostics(bootId);}
     uint32_t maintenanceBeat()const{return services.heartbeat();}
     bool attachedWindow()const{return windowPresent.load(std::memory_order_acquire);}
     Ap01AppWriteGate &transactionGate(){return writeGate;}
+    Ap01UpdateProgress &updateProgress(){return services.progress;}
     bool writes(bool allow){return writeGate.writes(allow);}
     bool writesDrained()const{return writeGate.drained();}
     void appUpdate(void *context,Ap01HttpReply (*handler)(void *,const Ap01HttpRequest &,const char *,uint64_t)){services.appUpdate(context,handler);}

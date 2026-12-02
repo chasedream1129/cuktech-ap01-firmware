@@ -24,7 +24,7 @@ p.add_argument('--rv32-results',action='store_true',help='Use actual james.local
 p.add_argument('--tool-prefix')
 p.add_argument('--qemu-image')
 p.add_argument('--expected-image-id')
-p.add_argument('--fail-first',action='store_true',help='Fail the initial install, confirm empty rollback, then retry the identical collection')
+p.add_argument('--fail-first',action='store_true',help='Fail the initial install, confirm maintenance, then retry the identical collection')
 p.add_argument('--snapshot-dir',type=Path,help='Existing empty directory for exact post-commit model files, before reboot')
 p.add_argument('--tcp',action='store_true',help='Use real urllib and a loopback-only TCP relay')
 a=p.parse_args()
@@ -191,30 +191,25 @@ try:
             peer.failed=failed;peer.lose=lose;manifest,blobs=generation(n,mask);clock=Clock();before=len(peer.calls)
             receipt=Path(folder)/f'{step}.json'
             value=client.Installer(request,mac,host,receipt,180,time.monotonic if a.rv32_results and a.tcp else clock.time,time.sleep if a.rv32_results and a.tcp else clock.sleep).install(manifest,blobs)
-            assert value['phase']==('failed_rolled_back' if failed else 'succeeded')
+            assert value['phase']==('recovery_required' if failed else 'succeeded')
             assert value['changed_mask']==mask and len({params['operation_id'] for _,_,params in peer.calls[before:] if params})==1
             assert len([1 for method,endpoint,_ in peer.calls[before:] if endpoint=='update/commit' and method=='POST'])==1
             if n==1:
                 assert all(not endpoint.startswith('package/1/') for _,endpoint,_ in peer.calls[before:])
-            if failed and n==0:
-                assert value['cleanup_pending'] is False
-                assert value['runtime']['complete'] and value['runtime']['health_state']=='healthy'
-                assert value['runtime']['manifest']=='00'*32 and value['runtime']['version']==0 and value['runtime']['running']==[]
-            if n==3:
-                assert value['runtime']['manifest']==results[-1]['candidate_manifest']
-                assert value['runtime']['complete'] and value['runtime']['health_state']=='healthy'
-                assert value['runtime']['running']==results[-1]['runtime']['running']
+            if failed:
+                assert not value['cleanup_pending'] and value['runtime']['health_state']=='fault'
+                assert not value['rollback_boot_id']
             if a.rv32_results:
                 raw=Path(peer.executions[-1]['runtime']['path']).read_bytes();runtime=value['runtime']
                 assert struct.unpack_from('<Q',raw,8)[0]==value['boot_id']
                 assert struct.unpack_from('<Q',raw,16)[0]==runtime['version'] and raw[48:80].hex()==runtime['manifest']
                 count,started,complete,state=struct.unpack_from('<IIII',raw,24)
-                assert complete==1 and state==1 and count==started==runtime['started_count']==len(runtime['running'])
+                assert complete==1 and state==(3 if failed else 1) and count==started==runtime['started_count']==len(runtime['running'])
                 for n,app in enumerate(runtime['running']):
                     index=struct.unpack_from('<I',raw,80+104*n+100)[0];at=80+104*index
                     assert app['index']==index and app['app_id']==raw[at:at+32].split(b'\0')[0].decode()
                     assert app['version']==raw[at+32:at+64].split(b'\0')[0].decode() and app['digest']==raw[at+64:at+96].hex()
-                    assert app['health']==struct.unpack_from('<i',raw,at+96)[0]==0
+                    assert app['health']==struct.unpack_from('<i',raw,at+96)[0]
             results.append(value)
         b_id=base['apps'][1]['app_id']
         offset=int(a.fail_first)
@@ -222,7 +217,7 @@ try:
         before_b=next(app for app in results[offset]['runtime']['running'] if app['app_id']==b_id)
         after_b=next(app for app in results[offset+1]['runtime']['running'] if app['app_id']==b_id)
         assert before_b==after_b
-        assert [r['boot_id'] for r in results]==([13,14,15,16,18] if a.fail_first else [12,13,14,16])
+        assert [r['boot_id'] for r in results]==([12,13,14,15,16] if a.fail_first else [12,13,14,15])
 finally:peer.close()
 assert not peer.errors,peer.errors
 if a.rv32_results and a.tcp:assert peer.offline_requests>=len(results)

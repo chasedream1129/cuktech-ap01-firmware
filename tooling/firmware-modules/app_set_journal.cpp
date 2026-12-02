@@ -68,7 +68,7 @@ bool ap01DecodeSetRecord(const uint8_t *in,Ap01SetRecord &out){
 bool ap01SetTransition(const Ap01SetRecord &a,const Ap01SetRecord &b){
     if(!valid(a)||!valid(b)||memcmp(a.mac,b.mac,6))return false;
     if(memcmp(a.transaction,b.transaction,16)){
-        if((a.phase!=P::Succeeded&&a.phase!=P::FailedRolledBack&&a.phase!=P::Cancelled)||a.cleanupPending||
+        if((a.phase!=P::Succeeded&&a.phase!=P::FailedRolledBack&&a.phase!=P::Cancelled&&a.phase!=P::RecoveryRequired)||a.cleanupPending||
            b.phase!=P::Receiving||b.readyMask)return false;
         for(auto count:b.received)if(count)return false;
         const uint8_t *active=a.phase==P::Succeeded?a.newDigest:a.oldDigest;
@@ -81,6 +81,11 @@ bool ap01SetTransition(const Ap01SetRecord &a,const Ap01SetRecord &b){
        (b.readyMask&a.readyMask)!=a.readyMask||(a.error&&a.error!=b.error))return false;
     for(unsigned i=0;i<8;++i)if(b.received[i]<a.received[i]||
         (a.phase!=P::Receiving&&b.received[i]!=a.received[i]))return false;
+    // An authenticated recovery request retries only the recorded old set.
+    // Keep the trial identity and original failure, clear the consumed rollback boot.
+    if(a.phase==P::RecoveryRequired&&b.phase==P::RollbackPending)
+        return a.rollbackStarts==1&&!b.rollbackStarts&&!b.rollbackBoot&&
+            b.trialBoot==a.trialBoot&&b.trialStarts==a.trialStarts;
     bool trial=b.phase==P::TrialStarted&&a.phase!=b.phase,rollback=b.phase==P::RollbackStarted&&a.phase!=b.phase;
     if(b.trialStarts!=a.trialStarts+trial||b.rollbackStarts!=a.rollbackStarts+rollback||
        (!trial&&a.trialBoot!=b.trialBoot)||(!rollback&&a.rollbackBoot!=b.rollbackBoot))return false;

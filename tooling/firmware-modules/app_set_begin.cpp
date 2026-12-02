@@ -35,7 +35,7 @@ R ap01PlanSetBegin(const Ap01SetJournal &journal,const Ap01Manifest *old,const A
                 return R::Conflict;
             plan=*current;return R::Replay; // Preserve phase, sequence, Ready and received.
         }
-        if(current->cleanupPending||(current->phase!=P::Succeeded&&current->phase!=P::FailedRolledBack&&current->phase!=P::Cancelled))return R::Busy;
+        if(current->cleanupPending||(current->phase!=P::Succeeded&&current->phase!=P::FailedRolledBack&&current->phase!=P::Cancelled&&current->phase!=P::RecoveryRequired))return R::Busy;
         if(!ap01SetTransition(*current,next))return R::Conflict;
     }else if(old)return R::Conflict; // Bootstrap cannot claim an unjournaled active set.
     // Worst case: all changed packages, old+candidate canonical Manifests, two

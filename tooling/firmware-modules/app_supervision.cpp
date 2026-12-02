@@ -1,4 +1,5 @@
 #include "app_supervision.h"
+#include "app_startup_budget.h"
 namespace {
 bool stale(uint32_t now,uint32_t beat,uint32_t limit){
     uint32_t age=now-beat;
@@ -44,7 +45,7 @@ void Ap01AppSupervision::tick(uint32_t now,int boot,bool listening,uint32_t main
     if(listening)sawMaintenance=true;
     else if(sawMaintenance){fail(Ap01SupervisorFault::MaintenanceStale);return;}
     if(listening&&stale(now,maintenanceBeat,10000)){fail(Ap01SupervisorFault::MaintenanceStale);return;}
-    if(!listening||!boot){if(uint32_t(now-startedAt)>=30000)fail(Ap01SupervisorFault::StartupTimeout);return;}
+    if(!listening||!boot){if(uint32_t(now-startedAt)>=AP01_APP_STARTUP_MS)fail(Ap01SupervisorFault::StartupTimeout);return;}
     uint32_t old=status.load(std::memory_order_acquire),next=uint32_t(Ap01SupervisorState::Starting);
     if(!windowPresent){pending=false;next=uint32_t(Ap01SupervisorState::WindowAbsent);}
     else {
@@ -66,12 +67,12 @@ void Ap01AppSupervision::tick(uint32_t now,int boot,bool listening,uint32_t main
             if(health[i]>0&&first==UINT32_MAX)first=i;}
         if(first!=UINT32_MAX){
             if(!pending){pending=true;pendingAt=now;}
-            if(uint32_t(now-pendingAt)>=30000){fail(Ap01SupervisorFault::AppTimeout,first);return;}
+            if(uint32_t(now-pendingAt)>=AP01_APP_STARTUP_MS){fail(Ap01SupervisorFault::AppTimeout,first);return;}
         }else {pending=false;next=uint32_t(Ap01SupervisorState::Healthy);}
     }
     // A concurrent initialization failure must not be overwritten by a healthy observation.
     if((old&255)!=uint32_t(Ap01SupervisorState::Fault)||
-       (recovering&&old==observed&&next==uint32_t(Ap01SupervisorState::Healthy)))
+       (recovering&&old==observed))
         status.compare_exchange_strong(old,next,std::memory_order_acq_rel);
 }
 Ap01SupervisorSnapshot Ap01AppSupervision::snapshot()const{

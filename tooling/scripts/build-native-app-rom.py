@@ -8,6 +8,15 @@ from importlib.util import spec_from_file_location,module_from_spec
 _spec=spec_from_file_location('ap01_native_build',Path(__file__).with_name('native_build.py'))
 _native=module_from_spec(_spec);_spec.loader.exec_module(_native)
 ROOT=Path(__file__).resolve().parents[2]
+# Fixed 0055 instruction windows. Each ends with an original stock call.
+# Keep existing profile identities valid for previously packaged images.
+STOCK_BOOT_PROBES = {
+    'ap01StockPair': (0x0bae16, '0d45ef406cfdef60af83'),
+    'ap01StockLogoCleanup': (0x0bae6e, 'eff05fed5a858145ef50dc89'),
+    'ap01StockLogoLookup': (0x0bad52, '1306c4fea545eff03ff7'),
+    'ap01StockHomeLookup': (0x0c498a, '1306c4fe8545ef60afb3'),
+    'ap01StockMiHomeLookup': (0x0c4b4a, '1306c4fe8545ef60af97'),
+}
 def sha(data):return hashlib.sha256(data).hexdigest()
 def menu_hooks(payload,rom_target='0055'):
     profile=load_target(rom_target)
@@ -33,7 +42,7 @@ def jump(target,site):
     delta=target-site;hi=(delta+0x800)>>12;lo=delta-(hi<<12)
     return struct.pack('<II',((hi&0xfffff)<<12)|(5<<7)|0x17,((lo&0xfff)<<20)|(5<<15)|0x67)
 
-def assemble(original,payload,entry,unsigned_ota=False,timer_guard=None,rom_target='0055'):
+def assemble(original,payload,entry,unsigned_ota=False,timer_guard=None,rom_target='0055',stock_boot_probes=None):
     profile=load_target(rom_target);validate_original(profile,original)
     base=profile['mapping_base'];offset_base=profile['payload_offset']
     hook=profile['ui_hook']['offset'];timer_delete=profile['timer_delete']['offset']
@@ -50,6 +59,21 @@ def assemble(original,payload,entry,unsigned_ota=False,timer_guard=None,rom_targ
         if original[offset:offset+span]!=bytes.fromhex(expected_menu[offset]['original_hex']):raise ValueError("menu stock callsite mismatch")
         patch=call(target,offset,base)+(b"\x01\x00" if span==10 else b"")
         out[offset:offset+span]=patch;stock[offset:offset+span]=patch
+    if stock_boot_probes is not None:
+        if rom_target != '0055' or stock_boot_probes.keys() != STOCK_BOOT_PROBES.keys():
+            raise ValueError('stock boot probe symbols/target')
+        for symbol, (offset, original_hex) in STOCK_BOOT_PROBES.items():
+            target = stock_boot_probes[symbol]
+            if target & 1 or not base+offset_base+256 <= target < base+offset_base+len(payload):
+                raise ValueError('stock boot probe bounds')
+            expected = bytes.fromhex(original_hex)
+            end = offset + len(expected)
+            if original[offset:end] != expected:
+                raise ValueError('stock boot probe callsite mismatch: ' + symbol)
+            # The original and redirected calls leave the same return PC.
+            callsite = end - 8
+            patch = b'\x01\x00' * ((callsite - offset) // 2) + call(target, callsite, base)
+            out[offset:end] = stock[offset:end] = patch
     if timer_guard is not None:
         if not base+offset_base+256<=timer_guard<base+offset_base+len(payload) or timer_guard&1:raise ValueError('timer guard bounds')
         if original[timer_delete:timer_delete+8]!=bytes.fromhex(profile['timer_delete']['original_hex']):raise ValueError('timer delete prologue mismatch')
@@ -81,7 +105,10 @@ def validate_candidate(data,manifest_path):
     if zlib.crc32(h)!=stored or struct.unpack_from('<I',h,28)[0]!=zlib.crc32(payload[256:]):raise ValueError('payload checksums')
     if struct.unpack_from('<4I',h,8)!=(1,len(data),profile['payload_offset'],len(payload)):raise ValueError('payload bounds')
     entry=struct.unpack_from('<I',h,24)[0]
-    if data!=assemble(original,payload,entry,m.get('unsigned_ota',False),int(m['timer_delete_guard']['entry'],16) if m.get('timer_delete_guard') else None,rom_target) or sha(data)!=m['image']['sha256']:raise ValueError('candidate reconstruction mismatch')
+    probes = m.get('stock_boot_probes')
+    if probes is not None:
+        probes = {symbol: int(address, 16) for symbol, address in probes.items()}
+    if data!=assemble(original,payload,entry,m.get('unsigned_ota',False),int(m['timer_delete_guard']['entry'],16) if m.get('timer_delete_guard') else None,rom_target,probes) or sha(data)!=m['image']['sha256']:raise ValueError('candidate reconstruction mismatch')
     return m
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--source-dir',type=Path,required=True);p.add_argument('--original',type=Path);p.add_argument('--tool-prefix',required=True);p.add_argument('--target',choices=('0055',),default='0055');a=p.parse_args()
@@ -134,7 +161,8 @@ def main():
     for i,(offset,span,name) in enumerate(settings_hooks):struct.pack_into('<3I',h,204+12*i,offset,symbols[name],span)
     struct.pack_into('<I',h,252,2 if audit.get('boot_app') else 1)
     struct.pack_into('<I',h,32,zlib.crc32(h));payload[:256]=h
-    image=assemble(original,bytes(payload),entry,True,symbols['ap01TimerDelete'],a.target)
+    probes = {name: symbols[name] for name in STOCK_BOOT_PROBES if name in symbols}
+    image=assemble(original,bytes(payload),entry,True,symbols['ap01TimerDelete'],a.target,probes or None)
     payload_path=output.with_suffix('.payload.bin');manifest_path=output.with_suffix('.manifest.json')
     elf_path=output.with_suffix('.elf');audit_path=output.with_suffix('.audit.json');link_path=output.with_suffix('.link.json');map_path=output.with_suffix('.map')
     if any(path.exists() for path in (output,payload_path,manifest_path,elf_path,audit_path,link_path,map_path)):p.error('candidate outputs must be new files')
@@ -157,8 +185,9 @@ def main():
         **runtime_metadata,
         'settings_menu_hooks':[{'offset':hex(offset),'target':hex(target),'span':span,'original_hex':next(r['original_hex'] for r in profile['menu_hooks'] if r['offset']==offset)} for offset,target,span in menu_hooks(payload,a.target)],
         'image':{'path':str(output),'sha256':sha(image),'bytes':len(image)},
-        'preserved':['boot header/entry','original ROMFS and rcS','all five pet GIFs','all original bytes outside UI hook, NULL-safe timer-delete hook, four pinned Settings calls and unsigned OTA branch'],
+        'preserved':['boot header/entry','original ROMFS and rcS','all five pet GIFs','all original bytes outside UI hook, NULL-safe timer-delete hook, pinned Settings and stock boot calls, and unsigned OTA branch'],
         'limitations':['native application/update/recovery/resource acceptance pending',f'physical BSP/LCD and first {a.target} hardware boot unverified']}
+    if probes:manifest['stock_boot_probes']={name: hex(target) for name, target in probes.items()}
     if 'ap01HostProbe' in symbols:manifest['screen_host_probe']={'entry':hex(symbols['ap01HostProbe']),'original_window_replay':True}
     manifest_path.write_text(json.dumps(manifest,indent=2),encoding='utf-8')
     validate_candidate(image,manifest_path)

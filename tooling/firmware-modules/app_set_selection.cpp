@@ -17,8 +17,7 @@ Ap01SetSelection Ap01SetSelector::select(void *context,Check check){
     case P::SwitchPending:
         // New boot identity must not alias an already consumed execution.
         if(!check(context,r.newDigest,r.newVersion)){
-            if(!persist(r,P::RollbackPending,1))return out;
-            rollback=true;
+            persist(r,P::RecoveryRequired,1);return out;
         }else{
             r.trialStarts=1;r.trialBoot=boot;
             if(!persist(r,P::TrialStarted))return out;
@@ -27,8 +26,7 @@ Ap01SetSelection Ap01SetSelector::select(void *context,Check check){
         break;
     case P::TrialStarted:
         if(r.trialBoot==boot)return out;
-        if(!persist(r,P::RollbackPending,2))return out;
-        rollback=true;break;
+        r.cleanupPending=1;persist(r,P::RecoveryRequired,2);return out;
     case P::RollbackPending:
         if(r.trialBoot==boot)return out;
         rollback=true;break;
@@ -65,35 +63,28 @@ bool Ap01SetSelector::accept(){
     }else return mode==M::Stable||mode==M::Empty;
     mode=M::Stable;return true;
 }
-bool Ap01SetSelector::failed(uint32_t error){
-    if(!authorized||!error||!journal.current())return false;
+void Ap01SetSelector::failed(uint32_t error){
+    if(!authorized||!error||!journal.current())return;
     authorized=false;auto r=*journal.current();
-    if(mode==M::Trial&&r.phase==P::TrialStarted&&r.trialBoot==boot)
-        return persist(r,P::RollbackPending,error);
-    if(mode==M::Rollback&&r.phase==P::RollbackStarted&&r.rollbackBoot==boot)
+    if(mode==M::Trial&&r.phase==P::TrialStarted&&r.trialBoot==boot){
+        r.cleanupPending=1;
         persist(r,P::RecoveryRequired,error);
-    return false;
+    }else if(mode==M::Rollback&&r.phase==P::RollbackStarted&&r.rollbackBoot==boot)
+        persist(r,P::RecoveryRequired,error);
 }
 void Ap01SetSelector::beginObservation(uint32_t now){
     if(observing||!authorized)return;
-    observing=true;startedAt=lastObservation=now;
+    observing=true;startedAt=now;
 }
 Ap01SetHealthDecision Ap01SetSelector::observe(uint32_t now,bool healthy,bool fault){
     using D=Ap01SetHealthDecision;
     if(!observing)return D::Maintenance;
     if(decision!=D::Waiting)return decision;
-    uint32_t age=now-startedAt,gap=now-lastObservation;lastObservation=now;
-    if(fault||age>40000||(!seenHealthy&&age>10000)){
-        decision=failed(fault?5:6)?D::Reboot:D::Maintenance;return decision;
-    }
-    if(!healthy||gap>1000)continuous=false;
-    if(healthy){
-        seenHealthy=true;
-        if(!continuous){continuous=true;healthyAt=now;}
-        // A verified stable collection needs current health, not another trial.
-        if(mode==M::Stable||mode==M::Empty||uint32_t(now-healthyAt)>=30000){
-            decision=accept()?D::Approved:D::Maintenance;return decision;
-        }
-    }
-    return D::Waiting;
+    // A stable set was accepted on an earlier boot. Its supervisor still
+    // enforces startup timeouts and reports faults while we wait for health.
+    const bool stableRestart=mode==M::Stable;
+    if(fault||(!stableRestart&&uint32_t(now-startedAt)>=AP01_APP_STARTUP_MS)){
+        failed(fault?5:6);decision=D::Maintenance;
+    }else if(healthy)decision=accept()?D::Approved:D::Maintenance;
+    return decision;
 }

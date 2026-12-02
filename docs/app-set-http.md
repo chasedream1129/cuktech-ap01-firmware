@@ -1,5 +1,8 @@
 # App 集合 HTTP v3 请求合同
 
+App 更新在首次健康回报后确认并开放写入。启动失败或上次首次启动被打断时，平台报告 `recovery_required` 并保留维护接口；清理结束后可用原事务的 `old_manifest` 和 `old_version` 作为基线重新安装。下文历史测试记录中的 30 秒观察与自动回退属于旧版行为。
+
+
 2026-11-04：请求解析器 `app_set_http.cpp` 已实现并测试；已绑定 0041 原生维护回调并完成离线链接，尚未在设备上验证。服务适配器已连接事务核心并通过宿主请求测试和 RV32 编译；当前响应提供事务阶段、偏移、错误和启动/健康快照，客户端仍待实现。
 
 ## 路由与身份
@@ -118,3 +121,7 @@ CLI 新事务在创建回执和发送 begin 前检查这些字段；旧 Bridge `
 错误处理回归：`python3 -B tooling/scripts/test-app-set-errors.py`。
 
 运行状态中的 `health` 保留 App 返回的原始有符号健康码。`fault_health` 记录本次启动首次锁存的 App 失败码，后续健康采样不会覆盖它；非 App 失败为 `0`。`/api/maintenance/status` 的 `app_runtime` 和 App 状态接口的 `runtime` 均提供该字段。
+
+### 手动重试旧集合回退
+
+当回退启动本身失败并进入 `recovery_required` 后，可在修复故障并确认固件健康后向 `POST /api/app/update/retry-rollback` 提交原 operation_id、device_mac 和设备码。正文为当前 journal sequence 的 8 字节小端整数，Content-Type 为 application/octet-stream。设备先预检旧集合，核对事务身份、回执序号并排空写入，再持久化回退请求并重启。丢失响应时查询原事务；过期序号返回 409。原集合仍须通过启动与健康检查。

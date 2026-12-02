@@ -26,6 +26,7 @@ int ap01ParseSetHttp(const Ap01HttpRequest &r,const char *mac,Ap01SetHttpCommand
     else if(!strcmp(r.path,"/api/app/update/begin")){value.action=Ap01SetHttpAction::Begin;method="POST";}
     else if(!strcmp(r.path,"/api/app/update/commit")){value.action=Ap01SetHttpAction::Commit;method="POST";}
     else if(!strcmp(r.path,"/api/app/update/cancel")){value.action=Ap01SetHttpAction::Cancel;method="POST";}
+    else if(!strcmp(r.path,"/api/app/update/retry-rollback")){value.action=Ap01SetHttpAction::RetryRollback;method="POST";}
     else {
         constexpr unsigned prefix=sizeof("/api/app/package/")-1;
         if(strncmp(r.path,"/api/app/package/",prefix))return 404;
@@ -58,6 +59,10 @@ int ap01ParseSetHttp(const Ap01HttpRequest &r,const char *mac,Ap01SetHttpCommand
         uint8_t expected[32],actual[32];if(!hex(r.chunkSha256,expected,32))return 400;
         syncSha256(r.body,r.length,actual);if(memcmp(expected,actual,32))return 400;
         value.bytes=r.body;value.length=uint32_t(r.length);
+    }else if(value.action==Ap01SetHttpAction::RetryRollback){
+        if(!r.body||r.length!=8||!r.contentType||strcmp(r.contentType,"application/octet-stream"))return 400;
+        value.expectedSequence=uint64_t(u32(r.body+4))<<32|u32(r.body);
+        if(!value.expectedSequence)return 400;
     }else if(r.length)return 400;
     out=value;return 200;
 }

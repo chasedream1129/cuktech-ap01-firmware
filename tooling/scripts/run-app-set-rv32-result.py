@@ -106,10 +106,6 @@ def main():
 
     first = build('fail-trial' if a.failed else 'trial', old_boot + 1)
     result = execute([first], 'trial')
-    if a.failed:
-        mode = 'empty-rollback' if snapshot['reply']['old_version'] == 0 else 'rollback'
-        second = build(mode, old_boot + 2, result[0])
-        result = execute([first, second], 'rollback')
     output = {'snapshot_sha256': sha(a.snapshot), 'reports': reports,
               'docker_image':a.qemu_image,'docker_image_id':image_id,
               'journals': {'path': str(result[0]), 'sha256': sha(result[0])},

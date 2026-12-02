@@ -143,6 +143,13 @@ void color(void *,uint32_t){}
 void font(void *,const void *){}
 }
 Ap01VfsOps ap01RomVfs(){return {&ap01Model,prepare,open,close,read,write,seek,size,exists,makeDirectory,pathWrite,rename,capacity};}
+void Ap01NativeServices::bootEvent(Ap01BootEvent,int32_t){}
+bool Ap01NativeServices::startBootDiagnostics(uint64_t){return false;}
+#if defined(__riscv)
+void ap01BootEvent(Ap01BootEvent,int32_t){}
+bool ap01BootTracing(void *){return false;}
+#endif
+void Ap01NativeServices::networkEvent(unsigned,Ap01NetEvent,int){}
 Ap01AppNetworkPort ap01NativeAppNetworkPort(){return {&ap01Model,listen,accept,netClose,poll,receive,send};}
 void ap01ModelStock(void *){++ap01Model.stockEvents;}
 extern "C" {

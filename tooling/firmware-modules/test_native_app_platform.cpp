@@ -43,7 +43,14 @@ static int32_t start(const Ap01PlatformApi *api,void *context,void **out){
     assert(api->task_start(context,"over-budget",worker,256,context)!=0&&ap01Model.taskCount==2);
     Ap01AppBinding binding{context,principal,pairing,online};
     assert(api->bind(context,&binding)==0&&api->bind(context,&binding)!=0);
-    *out=context;return scenario==1?AP01_APP_FAILED:AP01_APP_OK;
+    if(scenario==1){
+        auto &net=api->network;
+        int listener=net.listen(net.context,18081,0);
+        ap01Model.httpQueued=true;
+        assert(listener>0&&net.accept(net.context,listener)>0&&ap01Model.httpActive);
+        return AP01_APP_FAILED;
+    }
+    *out=context;return AP01_APP_OK;
 }
 static int32_t grantStart(const Ap01PlatformApi *api,void *context,void **out){
     ++starts;*out=context;
@@ -143,6 +150,11 @@ int main(int argc,char **argv){
         R expected=scenario==1?R::Failed:scenario==2?R::Publish:scenario==3?R::Memory:
                    scenario==4||scenario==6||scenario==8?R::Package:scenario==5?R::Identity:R::Started;
         assert(result==expected);
+        if(result==R::Failed){
+            auto &net=platform.table().network;
+            assert(!ap01Model.httpActive&&ap01Model.httpCloses==1);
+            assert(net.listen(net.context,18081,0)==-1);
+        }
         assert(platform.boot(reader,limits,digest)==R::AlreadyAttempted);
         bool reserved=scenario!=3&&scenario!=4&&scenario!=5&&scenario!=6&&scenario!=8;
         assert(platform.execution().retained()==reserved);

@@ -48,6 +48,10 @@ Ap01SetHealthDecision Ap01NativeAppFileBoot::healthSelected(Ap01SetSelector &sel
     auto snapshot=supervisor.snapshot();
     bool healthy=snapshot.state==Ap01SupervisorState::Healthy;
     auto decision=selector.observe(now,healthy,snapshot.state==Ap01SupervisorState::Fault);
+    // A stale display alone may preserve an already approved write lease.
+    // Only a fresh healthy sample may open a closed or previously held gate.
+    if(decision==Ap01SetHealthDecision::Approved&&snapshot.fault==Ap01SupervisorFault::UiStale)
+        return decision;
     if(decision==Ap01SetHealthDecision::Approved&&healthy){
         supervisor.allowUiRecovery();
         auto &gate=apps.shared().transactionGate();
@@ -56,7 +60,6 @@ Ap01SetHealthDecision Ap01NativeAppFileBoot::healthSelected(Ap01SetSelector &sel
         apps.writes(false);
         if(decision==Ap01SetHealthDecision::Approved)return Ap01SetHealthDecision::Maintenance;
     }
-    if(decision==Ap01SetHealthDecision::Reboot&&apps.writesDrained())reboot.request(now);
     return decision;
 }
 Ap01RuntimeSnapshot Ap01NativeAppFileBoot::runtime(){
@@ -70,8 +73,8 @@ Ap01RuntimeSnapshot Ap01NativeAppFileBoot::runtime(){
     if(out.started||out.complete)out.manifest=&execution.selection();
     return out;
 }
-Ap01SupervisorSnapshot Ap01NativeAppFileBoot::status()const{
-    auto out=supervisor.snapshot();out.reboot=reboot.state(uint32_t(ap01_native::nowMs()));
+Ap01SupervisorSnapshot Ap01NativeAppFileBoot::status(){
+    auto out=supervisor.snapshot();out.updateHold=apps.shared().transactionGate().held();out.reboot=reboot.state(uint32_t(ap01_native::nowMs()));
     uint32_t journal=journalSnapshot.load(std::memory_order_acquire);
     out.journal_result=journal&255;out.journal_phase=journal>>8;return out;
 }

@@ -4,6 +4,7 @@
 #include <new>
 namespace {
 using P=Ap01SetPhase;
+using UI=Ap01UpdatePhase;
 void hex(const uint8_t *bytes,unsigned n,char *out){const char *digits="0123456789abcdef";
     for(unsigned i=0;i<n;++i){out[2*i]=digits[bytes[i]>>4];out[2*i+1]=digits[bytes[i]&15];}out[2*n]=0;}
 void manifestPath(const uint8_t *digest,char *out){strcpy(out,"/resource/app-store/manifests/");unsigned n=strlen(out);hex(digest,32,out+n);memcpy(out+n+64,".amf",sizeof(".amf"));}
@@ -40,10 +41,78 @@ bool Ap01SetService::hydrate(){
     if(!download)download.reset(new(std::nothrow) Ap01SetDownload(io,journal,candidate->parsed));
     return bool(download);
 }
+void Ap01SetService::publish(UI phase,unsigned index,const char *error){
+    const auto *r=journal.current();
+    if(!progress||!r)return;
+    displayedPhase=r->phase;
+    char transaction[33],name[80]{};
+    hex(r->transaction,16,transaction);
+    unsigned count=0,ordinal=0;
+    uint32_t received=0;
+    for(unsigned i=0;i<8;++i)if(r->changedMask&(1u<<i)){
+        ++count;
+        received+=r->received[i];
+        if(index==8&&((phase==UI::Uploading&&!(r->readyMask&(1u<<i)))||r->changedMask==(1u<<i)))index=i;
+        if(index==i)ordinal=count;
+    }
+    if(candidate&&index<candidate->parsed.count&&ordinal){
+        const auto &entry=candidate->parsed.entries[index];
+        snprintf(name,sizeof(name),"%s %s",entry.id,entry.version);
+    }
+    // Removed IDs exist only in the previous manifest, including after reboot.
+    auto kind=Ap01UpdateKind::App;
+    if(!r->changedMask&&candidate&&previous){
+        for(unsigned i=0;i<previous->parsed.count;++i){
+            const auto &old=previous->parsed.entries[i];
+            unsigned j=0;
+            while(j<candidate->parsed.count&&strcmp(old.id,candidate->parsed.entries[j].id))++j;
+            if(j!=candidate->parsed.count)continue;
+            kind=Ap01UpdateKind::Uninstall;
+            if(!count)snprintf(name,sizeof(name),"%s %s",old.id,old.version);
+            ++count;
+        }
+    }
+    progress->publish(kind,phase,transaction,name,received,uint32_t(r->changedBytes),ordinal,count,error);
+}
+void Ap01SetService::unknown(const uint8_t transaction[16]){
+    frozen=true;
+    if(!progress)return;
+    const auto *r=journal.current();
+    if(r&&!memcmp(r->transaction,transaction,16)){publish(UI::Unknown);return;}
+    char id[33];hex(transaction,16,id);
+    progress->publish(Ap01UpdateKind::App,UI::Unknown,id);
+}
+void Ap01SetService::syncProgress(){
+    const auto *r=journal.current();
+    if(!progress||!r||r->phase==displayedPhase)return;
+    // A finished receipt survives ordinary boots. Only resume a live operation.
+    if(displayedPhase==P{}&&terminal(r->phase)&&r->phase!=P::RecoveryRequired&&!r->cleanupPending){
+        displayedPhase=r->phase;
+        return;
+    }
+    if(!candidate)readManifest(candidate,r->newDigest,r->newVersion);
+    if(!r->changedMask&&!previous)readManifest(previous,r->oldDigest,r->oldVersion);
+    switch(r->phase){
+    case P::Receiving:publish(r->changedMask==r->readyMask?UI::Ready:UI::Uploading);break;
+    case P::Ready:publish(UI::Ready);break;
+    case P::SwitchPending:case P::RollbackPending:publish(UI::Rebooting);break;
+    case P::TrialStarted:publish(UI::Trial);break;
+    case P::RollbackStarted:publish(UI::RollingBack);break;
+    case P::Succeeded:publish(UI::Succeeded);break;
+    case P::FailedRolledBack:publish(UI::RolledBack);break;
+    case P::RecoveryRequired:publish(UI::Failed,8,"recovery_required");break;
+    case P::Cancelled:publish(UI::Cancelled);break;
+    }
+}
 void Ap01SetService::tick(uint32_t now){
     if(frozen||!journal.writable())return;
+    syncProgress();
     const auto *r=journal.current();
-    if(!r||(r->phase!=P::Succeeded&&r->phase!=P::FailedRolledBack&&r->phase!=P::Cancelled))return;
+    if(!rebootFailureShown&&r&&(r->phase==P::SwitchPending||r->phase==P::RollbackPending)&&
+       reboot.state(now)==Ap01RebootState::Failed){
+        publish(UI::Failed,8,"reboot_failed");rebootFailureShown=true;
+    }
+    if(!r||(r->phase!=P::Succeeded&&r->phase!=P::FailedRolledBack&&r->phase!=P::Cancelled&&r->phase!=P::RecoveryRequired))return;
     if(!r->cleanupPending){gate.hold(false);return;}
     if(cleanupAttempted&&uint32_t(now-cleanupAt)<1000)return;
     cleanupAttempted=true;cleanupAt=now;
@@ -51,7 +120,7 @@ void Ap01SetService::tick(uint32_t now){
     // needs both immutable Manifests, including when the selected set is empty.
     if(!readManifest(previous,r->oldDigest,r->oldVersion)||!readManifest(candidate,r->newDigest,r->newVersion))return;
     auto result=ap01CleanupSet(journal,io,previous?&previous->parsed:nullptr,candidate->parsed);
-    if(result==Ap01SetCleanupResult::Unknown)frozen=true;
+    if(result==Ap01SetCleanupResult::Unknown)unknown(r->transaction);
     if(result==Ap01SetCleanupResult::Ok)gate.hold(false);
 }
 Ap01HttpReply Ap01SetService::reply(int status,const char *error,bool disclose,bool storage){
@@ -80,6 +149,7 @@ Ap01HttpReply Ap01SetService::reply(int status,const char *error,bool disclose,b
         if(snapshot.failed!=UINT32_MAX)runtime["failed_index"]=snapshot.failed;
         const char *states[]={"starting","healthy","window_absent","fault"};
         runtime["health_state"]=states[unsigned(snapshot.health.state)<4?unsigned(snapshot.health.state):3];
+        runtime["write_permission"]=gate.held()?"update_hold":gate.writable()?"writable":"platform_readonly";
         runtime["fault_health"]=snapshot.health.fault_health;
         runtime["fault"]=unsigned(snapshot.health.fault);runtime["sampled_at"]=snapshot.health.sampled_at;
         auto running=runtime["running"].to<JsonArray>();
@@ -119,11 +189,39 @@ Ap01HttpReply Ap01SetService::handle(const Ap01HttpRequest &request,const char *
         auto loaded=journal.load();if(loaded!=Ap01SetJournalResult::Ok&&loaded!=Ap01SetJournalResult::Empty)return reply(503,"journal_unresolved",false);
         download.reset();previous.reset();candidate.reset();frozen=false;r=journal.current();
         if(r&&strcmp(r->principal,principal))return reply(404,"receipt_not_found",false);
+        displayedPhase=P{};syncProgress();
     }
     if(frozen||!journal.writable())return reply(503,"operation_unknown");
     if(command.action==A::Status)return reply(200,"",true,true);
     if(command.action!=A::Begin&&(!r||memcmp(command.transaction,r->transaction,16)))return reply(404,"receipt_expired",false);
     if(command.action==A::Result)return reply(terminal(r->phase)?200:202,"");
+    if(command.action==A::RetryRollback){
+        // A durable save may have lost its ACK before reboot.request().
+        // Only re-arm for this exact adjacent receipt; never rewrite it.
+        if(r->phase==P::RollbackPending&&r->sequence-1==command.expectedSequence){
+            if(!gate.hold(true))return reply(409,"write_drain_pending");
+            reboot.request(now);
+            return reply(reboot.state(now)==Ap01RebootState::Failed?503:202,"");
+        }
+        if(r->phase!=P::RecoveryRequired||!r->rollbackStarts||r->sequence!=command.expectedSequence)
+            return reply(409,"recovery_receipt_changed");
+        if(r->oldVersion){
+            char path[112];manifestPath(r->oldDigest,path);
+            std::unique_ptr<Ap01AppSetFiles> files(new(std::nothrow) Ap01AppSetFiles(io));
+            if(!files||files->stage(path,r->oldDigest,limits,1u<<22)!=Ap01SetFilesResult::Ready||
+               files->version()!=r->oldVersion)return reply(409,"rollback_preflight");
+        }
+        if(!gate.hold(true))return reply(409,"write_drain_pending");
+        auto next=*r;
+        next.phase=P::RollbackPending;next.rollbackBoot=0;next.rollbackStarts=0;next.cleanupPending=0;
+        auto saved=journal.save(next);
+        if(saved!=Ap01SetJournalResult::Ok){
+            if(saved==Ap01SetJournalResult::Unknown)unknown(command.transaction);
+            return reply(503,"rollback_journal");
+        }
+        reboot.request(now);syncProgress();
+        return reply(202,"");
+    }
     if(command.action==A::Begin){
         uint8_t active[32]{};uint64_t version=0;bool replay=r&&!memcmp(r->transaction,command.transaction,16);
         if(r){bool selectedNew=!replay&&r->phase==P::Succeeded;memcpy(active,selectedNew?r->newDigest:r->oldDigest,32);version=selectedNew?r->newVersion:r->oldVersion;}
@@ -135,10 +233,11 @@ Ap01HttpReply Ap01SetService::handle(const Ap01HttpRequest &request,const char *
         AppPackageReader old{};if(proposedOld)old=proposedOld->reader();Ap01SetRecord plan;
         auto result=ap01BeginSet(journal,io,proposedOld?&old:nullptr,proposed->reader(),limits,command.transaction,mac,principal,reserve,proposed->parsed,plan);
         using B=Ap01SetBeginResult;
-        if(result==B::Unknown)frozen=true;
+        if(result==B::Unknown)unknown(command.transaction);
         if(result==B::New){
-            download.reset();commit.reset();cleanupAttempted=false;
+            download.reset();commit.reset();cleanupAttempted=false;rebootFailureShown=false;
             previous=std::move(proposedOld);candidate=std::move(proposed);
+            publish(plan.changedMask?UI::Uploading:UI::Ready);
         } // Replay and rejection must preserve the original drain deadline and downloader.
         return reply(result==B::New||result==B::Replay?200:result==B::Unknown||result==B::Storage?503:result==B::Space?507:409,
             result==B::New||result==B::Replay?"":result==B::Space?"storage_space":result==B::Unknown?"operation_unknown":"begin_rejected");
@@ -150,8 +249,19 @@ Ap01HttpReply Ap01SetService::handle(const Ap01HttpRequest &request,const char *
     }
     if(command.action!=A::Cancel&&!hydrate())return reply(503,"manifest_read");
     if(command.action==A::Chunk||command.action==A::Ready){
+        bool changed=command.index<8&&(r->changedMask&(1u<<command.index));
+        bool ready=changed&&(r->readyMask&(1u<<command.index));
+        bool verifying=command.action==A::Ready&&changed&&!ready&&r->phase==P::Receiving;
+        if(verifying)publish(UI::Verifying,command.index);
+        auto oldReceived=changed?r->received[command.index]:0;
         auto result=command.action==A::Chunk?download->chunk(command.transaction,command.index,command.offset,command.bytes,command.length):download->ready(command.transaction,command.index);
-        using D=Ap01SetDownloadResult;if(result==D::Unknown)frozen=true;
+        using D=Ap01SetDownloadResult;if(result==D::Unknown)unknown(command.transaction);
+        if(result==D::Ok&&command.action==A::Chunk&&journal.current()->received[command.index]!=oldReceived)
+            publish(UI::Uploading,command.index);
+        else if(result==D::Ok&&verifying&&journal.current()->readyMask==journal.current()->changedMask)
+            publish(UI::Ready);
+        else if(verifying&&result!=D::Ok&&result!=D::Unknown)publish(UI::Failed,command.index,"package_rejected");
+        else if(result==D::Storage)publish(UI::Failed,command.index,"storage");
         return reply(result==D::Ok?200:result==D::Unknown||result==D::Storage?503:409,result==D::Ok?"":result==D::Unknown?"operation_unknown":"package_rejected");
     }
     Ap01SetCommitResult result;
@@ -159,10 +269,16 @@ Ap01HttpReply Ap01SetService::handle(const Ap01HttpRequest &request,const char *
     else {
         auto files=std::unique_ptr<Ap01AppSetFiles>(new(std::nothrow) Ap01AppSetFiles(io));if(!files)return reply(503,"memory");
         char path[112];manifestPath(r->newDigest,path);
-        if(files->stage(path,r->newDigest,limits,1u<<22)!=Ap01SetFilesResult::Ready)return reply(409,"collection_preflight");
+        if((r->phase==P::Receiving||r->phase==P::Ready)&&r->readyMask==r->changedMask)publish(UI::Installing);
+        if(files->stage(path,r->newDigest,limits,1u<<22)!=Ap01SetFilesResult::Ready){
+            publish(UI::Failed,8,"collection_preflight");return reply(409,"collection_preflight");
+        }
         result=commit->commit(command.transaction,r->oldDigest,r->oldVersion,candidate->parsed,files->packages(),now);
     }
-    using C=Ap01SetCommitResult;if(result==C::Unknown)frozen=true;
+    using C=Ap01SetCommitResult;if(result==C::Unknown)unknown(command.transaction);
+    if(result==C::Pending||result==C::Cancelled)syncProgress();
+    else if(result==C::RebootFailed||result==C::DrainTimeout||result==C::Package)
+        publish(UI::Failed,8,result==C::RebootFailed?"reboot_failed":result==C::DrainTimeout?"write_drain_timeout":"package_rejected");
     return reply(result==C::Pending?202:result==C::Cancelled?200:result==C::Unknown?503:409,
         result==C::Pending||result==C::Cancelled?"":result==C::Unknown?"operation_unknown":result==C::Busy?"write_drain_pending":result==C::DrainTimeout?"write_drain_timeout":result==C::RebootFailed?"reboot_failed":"transaction_rejected");
 }

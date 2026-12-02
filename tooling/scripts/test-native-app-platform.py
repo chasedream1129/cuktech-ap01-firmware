@@ -24,6 +24,12 @@ subprocess.run(['clang++','-std=c++17','-g','-Wall','-Wextra','-Werror','-fsanit
                str(native.MODULES/'test_native_io.cpp'),'-o',str(io_test)],check=True)
 result+=subprocess.check_output([str(io_test)],text=True,timeout=30)
 sources.extend(native.MODULES/n for n in ('test_native_io.cpp','native_io.cpp','native_io.h'))
+network_test=a.out.resolve()/'test-network-recovery'
+network_sources=[native.MODULES/n for n in ('app_network.cpp','test_network_recovery.cpp')]
+subprocess.run(['clang++','-std=c++17','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',
+                '-pthread',*map(str,network_sources),'-o',str(network_test)],check=True)
+result+=subprocess.check_output([str(network_test)],text=True,timeout=30)
+sources.extend(native.MODULES/n for n in ('test_network_recovery.cpp','app_network.h','native_network_port.h','network_events.h'))
 http_test=a.out.resolve()/'test-native-http-workspace'
 http_sources=[native.MODULES/n for n in ('test_native_http_workspace.cpp','native_http_transport.cpp')]
 subprocess.run(['clang++','-std=c++17','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',

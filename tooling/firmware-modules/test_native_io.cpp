@@ -10,7 +10,7 @@ std::vector<uint64_t> times;
 size_t clockAt;
 int polls, expectedTimeout, pollResult, errorCode;
 unsigned returnedEvents;
-int socketType, failure, closes, binds, listens, options;
+int socketType, failure, closes, binds, listens, options, closeError;
 int clockFailure;bool failClockAfterPoll;
 int pauses,transferCalls,transferFailures;
 uintptr_t tlsIdentity;
@@ -52,7 +52,7 @@ int bindCall(int fd,const Address *a,unsigned size){
     assert(fd==7&&size==sizeof(Address)&&a->family==2);++binds;return failure==3?-1:0;
 }
 int listenCall(int fd){assert(fd==7);++listens;return failure==4?-1:0;}
-int closeCall(int fd){assert(fd==7);++closes;return 0;}
+int closeCall(int fd){assert(fd==7);++closes;if(closeError){errorCode=closeError;return -1;}return 0;}
 uintptr_t resolve(uintptr_t address){
     switch(address){
     case AP01_ROM_ADDR(0xa002696a):return (uintptr_t)clockCall;
@@ -124,6 +124,17 @@ int main(){
         assert(options==int(failure!=1));
         assert(binds==int(failure!=1&&failure!=2));
         assert(listens==int(!udp&&failure!=1&&failure!=2&&failure!=3));
+    }
+    struct Event {Ap01NetEvent stage;int error;};
+    const Ap01NetEvent stages[]={Ap01NetEvent::Socket,Ap01NetEvent::Configure,Ap01NetEvent::Bind,Ap01NetEvent::Listen};
+    for(failure=1;failure<=4;++failure){
+        errorCode=98;closeError=5;std::vector<Event> observed;
+        assert(listenerObserved(18081,false,&observed,[](void *p,Ap01NetEvent stage,int error){
+            ((std::vector<Event> *)p)->push_back({stage,error});
+        })==-98);
+        assert(observed.size()==(failure==1?1u:2u));
+        assert(observed[0].stage==stages[failure-1]&&observed[0].error==-98);
+        if(failure!=1)assert(observed[1].stage==Ap01NetEvent::Cleanup&&observed[1].error==-5);
     }
     puts("native I/O: deadlines, invalid/failed/regressed/frozen clock, bounded EINTR/EAGAIN retry, readiness and nonblocking listener cleanup passed");
 }

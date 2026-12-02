@@ -24,6 +24,6 @@ tag、Release CI 与附件归档操作见 [版本发布](../../docs/releasing.md
 
 `--app-source-dir` 只打包具有当前目标与源码审计的产物。构建目录必须与目标、源码和工具链一致。
 
-修改版版本为 `0.1.3`，由 `native_version.h` 定义。独立 App 的版本取自 App 配置，与固件版本分别管理。当前接口与包格式见 [平台接口](../../docs/app-platform-api.md) 和 [APX 格式](../../docs/apx-package-format.md)。
+修改版版本为 `0.1.4`，由 `native_version.h` 定义。独立 App 的版本取自 App 配置，与固件版本分别管理。当前接口与包格式见 [平台接口](../../docs/app-platform-api.md) 和 [APX 格式](../../docs/apx-package-format.md)。
 
 刷写前使用 `python3 -B tooling/scripts/classify-rom.py <ROM.bin>` 获取 `rom_kind`、长度、上传 CRC、SHA256 和分类警告；稳定槽写入规则见 [刷机说明](../../docs/flashing.md#刷入类型与稳定槽保护)。

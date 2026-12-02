@@ -52,7 +52,7 @@ struct Disk {
         v.remove=[](void *p,const char *path){auto &d=*(Disk*)p;++d.removes;
             if(d.checkCleanupBarrier)for(auto journal:paths){Ap01SetRecord r;CHECK(d.files[journal].size()==320);
                 CHECK(ap01DecodeSetRecord(d.files[journal].data(),r));
-                CHECK(r.phase==P::Succeeded||r.phase==P::FailedRolledBack||r.phase==P::Cancelled);}
+                CHECK(r.phase==P::Succeeded||r.phase==P::FailedRolledBack||r.phase==P::Cancelled||r.phase==P::RecoveryRequired);}
             if(d.removeFails)return -1;d.files.erase(path);return d.removeLost?-1:0;};
         v.mkdir=[](void *p,const char *path){auto &d=*(Disk*)p;if(d.mkdirFails)return -1;d.files[path]={};return 0;};
         v.statfs=[](void *p,const char *,uint64_t *total,uint64_t *used){*total=1u<<26;*used=*total-((Disk*)p)->freeBytes;return 0;};
@@ -115,6 +115,21 @@ static void recovery(){
     Disk empty;Ap01SetJournal e(empty.ops(),mac);CHECK(e.load()==R::Empty);r=initial();CHECK(e.save(r)==R::Ok);
     r.phase=P::Ready;r.readyMask=3;CHECK(e.save(r)==R::Ok);r.phase=P::SwitchPending;CHECK(e.save(r)==R::Ok);
     r.phase=P::RollbackPending;r.error=1;CHECK(e.save(r)==R::Ok);r.phase=P::RollbackStarted;r.rollbackStarts=1;r.rollbackBoot=2;CHECK(e.save(r)==R::Ok);
+    r.phase=P::RecoveryRequired;CHECK(e.save(r)==R::Ok);
+    Ap01AppWriteGate gate;Ap01AppReboot reboot;
+    Ap01SetService service(empty.ops(),e,gate,reboot,{},mac,3,0);
+    uint8_t seq[8]={1};Ap01HttpRequest request{};
+    request.method="POST";request.path="/api/app/update/retry-rollback";request.deviceMac="010203040506";
+    request.requestId="01000000000000000000000000000000";request.contentType="application/octet-stream";
+    request.body=seq;request.length=sizeof(seq);
+    CHECK(service.handle(request,r.principal,0).status==409);
+    seq[0]=uint8_t(e.current()->sequence);
+    CHECK(service.handle(request,"stranger",0).status==404);
+    CHECK(service.handle(request,r.principal,0).status==202&&e.load()==R::Ok);
+    auto accepted=e.current()->sequence;
+    CHECK(service.handle(request,r.principal,0).status==202&&e.current()->sequence==accepted);
+    CHECK(e.current()->phase==P::RollbackPending&&!e.current()->rollbackBoot&&e.current()->error==1);
+    r=*e.current();r.phase=P::RollbackStarted;r.rollbackStarts=1;r.rollbackBoot=4;CHECK(e.save(r)==R::Ok);
     r.phase=P::FailedRolledBack;CHECK(e.save(r)==R::Ok);retry=initial();retry.transaction[0]=2;CHECK(e.save(retry)==R::Ok);
 }
 static void corrupt(){
@@ -158,21 +173,15 @@ static void selection(){
         auto chosen=boot.select(&check,Preflight::check);
         if(scenario==5){CHECK(chosen.mode==M::Maintenance);CHECK(!j.current());d.lost=false;CHECK(j.load()==R::Ok);
             CHECK(j.current()->phase==P::TrialStarted);}
-        else {CHECK(chosen.mode==(scenario==3?M::Rollback:M::Trial));CHECK(chosen.version==uint64_t(scenario==3?1:2));}
+        else if(scenario==3){CHECK(chosen.mode==M::Maintenance&&j.current()->phase==P::RecoveryRequired);continue;}
+        else CHECK(chosen.mode==M::Trial&&chosen.version==2);
         CHECK(boot.select(&check,Preflight::check).mode==M::Maintenance);
         if(scenario==0){CHECK(boot.accept());CHECK(j.current()->phase==P::Succeeded);CHECK(boot.accept());
             Ap01SetSelector next(j,11);CHECK(next.select(&check,Preflight::check).mode==M::Stable);continue;}
-        if(scenario==3){CHECK(boot.accept());CHECK(j.current()->phase==P::FailedRolledBack);continue;}
-        if(scenario==1||scenario==6){CHECK(boot.failed(99));CHECK(j.current()->phase==P::RollbackPending);
-            CHECK(!boot.failed(99));Ap01SetSelector same(j,10);CHECK(same.select(&check,Preflight::check).mode==M::Maintenance);}
-        CHECK(j.load()==R::Ok);Ap01SetSelector next(j,11);chosen=next.select(&check,Preflight::check);
-        if(scenario==4){CHECK(chosen.mode==M::Maintenance);CHECK(j.current()->phase==P::RecoveryRequired);continue;}
-        CHECK(chosen.mode==M::Rollback&&chosen.digest[0]==6&&chosen.version==1);
-        CHECK(j.current()->rollbackStarts==1&&j.current()->rollbackBoot==11);
-        if(scenario==6){CHECK(!next.failed(88));CHECK(j.current()->phase==P::RecoveryRequired);}
-        else if(scenario==1){CHECK(next.accept());CHECK(j.current()->phase==P::FailedRolledBack);}
-        else {Ap01SetSelector third(j,12);CHECK(third.select(&check,Preflight::check).mode==M::Maintenance);
-            CHECK(j.current()->phase==P::RecoveryRequired);}
+        if(scenario==1||scenario==6){boot.failed(99);CHECK(j.current()->phase==P::RecoveryRequired);}
+        CHECK(j.load()==R::Ok);Ap01SetSelector next(j,11);
+        CHECK(next.select(&check,Preflight::check).mode==M::Maintenance);
+        CHECK(j.current()->phase==P::RecoveryRequired&&!j.current()->rollbackStarts);
     }
     Disk d;Ap01SetJournal j(d.ops(),mac);CHECK(j.load()==R::Empty);Preflight check;
     Ap01SetSelector empty(j,1);CHECK(empty.select(&check,Preflight::check).mode==M::Maintenance);CHECK(!check.calls);
@@ -194,20 +203,22 @@ static void observation(){
         install(disk,0,r);Ap01SetJournal journal(disk.ops(),mac);CHECK(journal.load()==R::Ok);
         Ap01SetSelector select(journal,1);Preflight check;CHECK(select.select(&check,Preflight::check).mode==Ap01SetBootMode::Trial);
         uint32_t base=scenario==1?UINT32_MAX-1000:0;select.beginObservation(base);select.beginObservation(base+50000);
-        D last=D::Waiting;
-        for(uint32_t t=0;t<=41000&&last==D::Waiting;t+=1000){
-            bool healthy=scenario!=2;
-            if(scenario==3&&t>=15000&&t<=16000)healthy=false;
-            if(scenario==4&&t==30000)disk.lost=true;
-            if(scenario==5&&t>1000&&t<15000)continue;
-            last=select.observe(base+t,healthy,scenario==6&&t==2000);
-            if(last==D::Approved)CHECK(t==30000);
-        }
-        CHECK(last==(scenario<=1?D::Approved:scenario==4?D::Maintenance:D::Reboot));
-        if(scenario<=1)CHECK(journal.current()->phase==P::Succeeded);
+        if(scenario==4)disk.lost=true;
+        CHECK(select.observe(base,false,false)==D::Waiting);
+        D last=select.observe(base+(scenario==2?30000:16000),scenario!=2,scenario==6);
+        CHECK(last==((scenario==2||scenario==4||scenario==6)?D::Maintenance:D::Approved));
+        if(last==D::Approved)CHECK(journal.current()->phase==P::Succeeded);
         if(scenario==4)CHECK(!journal.current());
         CHECK(select.observe(base+90000,true,false)==last);
     }
+    Disk disk;auto rollback=initial();rollback.phase=P::RollbackPending;rollback.readyMask=3;rollback.error=1;
+    rollback.trialStarts=1;rollback.trialBoot=98;
+    install(disk,0,rollback);Ap01SetJournal journal(disk.ops(),mac);CHECK(journal.load()==R::Ok);
+    Ap01SetSelector select(journal,99);Preflight check;
+    CHECK(select.select(&check,Preflight::check).mode==Ap01SetBootMode::Rollback);
+    select.beginObservation(100);
+    CHECK(select.observe(30100,true,false)==D::Maintenance);
+    CHECK(journal.current()->phase==P::RecoveryRequired);
 }
 static void rebootScheduling(){
     using S=Ap01RebootState;
@@ -517,14 +528,11 @@ static void fullTransactions(const char *appPath,const char *manifestPath,const 
             CHECK(journal.load()==R::Ok);Ap01SetSelector trial(journal,10+generation*10);
             CHECK(trial.select(&store,Store::check).mode==M::Trial);
             if(generation&&scenario>=2){
-                // Crash before confirmation: new boot must select the entire old set.
-                CHECK(journal.load()==R::Ok);Ap01SetSelector rollback(journal,21);
-                auto selected=rollback.select(&store,Store::check);CHECK(selected.mode==M::Rollback&&!memcmp(selected.digest,current.digest,32));
-                rollback.beginObservation(0);for(unsigned t=0;t<=30000;t+=1000)
-                    CHECK(rollback.observe(t,true,false)==(t==30000?Ap01SetHealthDecision::Approved:Ap01SetHealthDecision::Waiting));
-                CHECK(journal.current()->phase==P::FailedRolledBack);
-            }else {trial.beginObservation(0);for(unsigned t=0;t<=30000;t+=1000)
-                    CHECK(trial.observe(t,true,false)==(t==30000?Ap01SetHealthDecision::Approved:Ap01SetHealthDecision::Waiting));
+                CHECK(journal.load()==R::Ok);Ap01SetSelector restarted(journal,21);
+                CHECK(restarted.select(&store,Store::check).mode==M::Maintenance);
+                CHECK(journal.current()->phase==P::RecoveryRequired);
+            }else {trial.beginObservation(0);
+                CHECK(trial.observe(0,true,false)==Ap01SetHealthDecision::Approved);
                 CHECK(journal.current()->phase==P::Succeeded);}
             Ap01SetService cleaner(disk.ops(),journal,gate,reboot,limits,mac,30,4096);
             disk.checkCleanupBarrier=true;cleaner.tick(30000);
@@ -536,6 +544,31 @@ static void fullTransactions(const char *appPath,const char *manifestPath,const 
             if(generation&&!(scenario&1))CHECK(disk.files[digestPath("/resource/app-store/packages/",kept.entries[1].digest,".apx")]==originals[1]);
             if(generation){const auto &removed=scenario>=2?next:current;
                 CHECK(!disk.files.count(digestPath("/resource/app-store/packages/",removed.entries[0].digest,".apx")));}
+            if(!generation&&scenario==0){
+                // Remove only the peer. A fresh service must reconstruct its identity
+                // from disk while the candidate contains only the retained app.
+                Disk copy=disk;
+                Ap01SetJournal removal(copy.ops(),mac);
+                CHECK(removal.load()==R::Ok);
+                auto keepOne=nextBytes;
+                keepOne.resize(64+160);
+                keepOne[8]=224;keepOne[9]=0;keepOne[12]=1;keepOne[24]=0;
+                uint64_t sequence=next.sequence+1;
+                memcpy(keepOne.data()+16,&sequence,8);
+                memset(keepOne.data()+32,0,32);
+                uint8_t hash[32];syncSha256(keepOne.data(),keepOne.size(),hash);
+                memcpy(keepOne.data()+32,hash,32);
+                auto before=bytesReader(nextBytes),after=bytesReader(keepOne);
+                uint8_t op[16]={42};Ap01Manifest kept{};Ap01SetRecord change{};
+                CHECK(ap01BeginSet(removal,copy.ops(),&before,after,limits,op,mac,"owner",4096,kept,change)==B::New);
+                CHECK(!change.changedMask);
+                Ap01SetService restored(copy.ops(),removal,gate,reboot,limits,mac,31,4096);
+                Ap01UpdateProgress progress;restored.updateProgress(progress);restored.tick(0);
+                uint32_t seen=0;Ap01UpdateSnapshot screen;
+                CHECK(progress.read(screen,seen)&&screen.kind==Ap01UpdateKind::Uninstall);
+                CHECK(screen.phase==Ap01UpdatePhase::Ready&&screen.packageCount==1);
+                CHECK(std::string(screen.name)==std::string(next.entries[1].id)+" "+next.entries[1].version);
+            }
             if(!generation){current=next;currentBytes=nextBytes;}
         }
     }
@@ -547,6 +580,8 @@ static void httpService(const char *appPath,const char *manifestPath,const char 
         Disk disk;disk.cut=1024;Ap01SetJournal journal(disk.ops(),mac);CHECK(journal.load()==R::Empty);
         Ap01AppWriteGate gate;CHECK(gate.writes(true));Ap01AppReboot reboot;
         Ap01SetService service(disk.ops(),journal,gate,reboot,limits,mac,11,4096);
+        Ap01UpdateProgress progress;service.updateProgress(progress);
+        Ap01UpdateSnapshot screen;uint32_t seen=0;
         struct Route {Ap01SetService &service;bool held=false,busy=false;unsigned calls=0;} route{service};
         Ap01MaintenancePort port{};port.context=&route;
         port.firmware.context=&route;port.firmware.busy=[](void *p){return ((Route *)p)->busy;};
@@ -589,7 +624,10 @@ static void httpService(const char *appPath,const char *manifestPath,const char 
             dropResponse=true;CHECK(beginRequest(0).status==503&&journal.current()->phase==P::Receiving);
         }
         CHECK(beginRequest(0).status==200);auto seq=journal.current()->sequence;
+        CHECK(progress.read(screen,seen)&&screen.phase==Ap01UpdatePhase::Uploading&&screen.packageCount==2&&screen.packageOrdinal==1);
+        CHECK(strstr(screen.name,(const char *)manifest.data()+64)&&screen.total==payloads[0].size()+payloads[1].size());
         CHECK(beginRequest(1).status==200&&journal.current()->sequence==seq);
+        CHECK(!progress.read(screen,seen));
         if(scenario>=2){
             route.busy=true;request.body=nullptr;request.length=0;
             auto files=disk.files;auto writes=disk.writes,removes=disk.removes,renames=disk.renames;
@@ -619,6 +657,7 @@ static void httpService(const char *appPath,const char *manifestPath,const char 
                 }
                 CHECK(send("PUT",path.c_str()).status==200);
             }
+            CHECK(progress.read(screen,seen)&&screen.packageOrdinal==i+1&&screen.received==payloads[0].size()+(i?payloads[1].size():0));
             request.length=0;path="/api/app/package/"+std::to_string(i)+"/ready";
             CHECK(send("POST",path.c_str()).status==200);
         }
@@ -631,6 +670,7 @@ static void httpService(const char *appPath,const char *manifestPath,const char 
                 CHECK(send("POST","/api/app/update/commit",101).status==202&&journal.current()->sequence==seq);
             }
             CHECK(send("POST","/api/app/update/commit",102).status==202);
+            CHECK(progress.read(screen,seen)&&screen.phase==Ap01UpdatePhase::Rebooting&&screen.packageCount==2);
             seq=journal.current()->sequence;CHECK(beginRequest(200).status==200);
             request.length=0;CHECK(send("POST","/api/app/update/commit",200).status==202&&journal.current()->sequence==seq);
             disk.files.erase(digestPath("/resource/app-store/manifests/",journal.current()->newDigest,".amf"));
@@ -740,13 +780,13 @@ static int httpPeer(){
             if(observed){
                 const auto &bytes=*observed;CHECK(bytes.size()==912&&!memcmp(bytes.data(),"ARV\0\x01\0\0\0",8));
                 const auto *raw=bytes.data();const auto *record=journal.current();CHECK(record);
-                CHECK(record->phase==P::Succeeded||record->phase==P::FailedRolledBack);
+                CHECK(record->phase==P::Succeeded||record->phase==P::RecoveryRequired);
                 bool approved=record->phase==P::Succeeded;
-                const auto *digest=approved?record->newDigest:record->oldDigest;
-                uint64_t version=approved?record->newVersion:record->oldVersion;
-                CHECK(modelU64(raw+8)==id&&id==(approved?record->trialBoot:record->rollbackBoot));
+                const auto *digest=record->newDigest;
+                uint64_t version=record->newVersion;
+                CHECK(modelU64(raw+8)==id&&id==record->trialBoot);
                 CHECK(modelU64(raw+16)==version&&!memcmp(raw+48,digest,32));
-                CHECK(modelU32(raw+32)==1&&modelU32(raw+36)==unsigned(Ap01SupervisorState::Healthy)&&!modelU32(raw+40));
+                CHECK(modelU32(raw+32)==1&&modelU32(raw+36)==unsigned(approved?Ap01SupervisorState::Healthy:Ap01SupervisorState::Fault)&&bool(modelU32(raw+40))!=approved);
                 if(version){Ap01AppSetFiles files(disk.ops());auto path=digestPath("/resource/app-store/manifests/",digest,".amf");
                     CHECK(files.stage(path.c_str(),digest,limits,1u<<24)==Ap01SetFilesResult::Ready);
                     CHECK(ap01ReadManifest(files.reader(),limits,running)==Ap01ManifestError::Ok);}
@@ -757,7 +797,7 @@ static int httpPeer(){
                 for(unsigned i=0;i<running.count;++i){unsigned at=80+104*i;
                     CHECK(!memcmp(raw+at,running.entries[i].id,32)&&!memcmp(raw+at+32,running.entries[i].version,32));
                     CHECK(!memcmp(raw+at+64,running.entries[i].digest,32)&&modelU32(raw+at+100)==running.order[i]);
-                    CHECK(modelU32(raw+at+96)==0);runtime.health.health[i]=int32_t(modelU32(raw+at+96));}
+                    if(approved)CHECK(modelU32(raw+at+96)==0);runtime.health.health[i]=int32_t(modelU32(raw+at+96));}
             }else{
             Ap01SetSelector selector(journal,id);
             auto selected=selector.select(this,[](void *p,const uint8_t *digest,uint64_t version){auto &b=*(Boot *)p;
@@ -766,12 +806,11 @@ static int httpPeer(){
                     ap01ReadManifest(files.reader(),b.limits,b.running)==Ap01ManifestError::Ok;});
             if(selected.mode!=Ap01SetBootMode::Maintenance){
                 runtime.manifest=&running;runtime.attempted=true;
-                if(fail&&selected.mode==Ap01SetBootMode::Trial){CHECK(selector.failed(5));reboot.request(now);}
+                if(fail&&selected.mode==Ap01SetBootMode::Trial){selector.failed(5);runtime.health.state=Ap01SupervisorState::Fault;}
                 else {
                     selector.beginObservation(now);
-                    for(unsigned t=0;t<=30000;t+=1000)CHECK(selector.observe(now+t,true,false)==
-                        ((selected.mode==Ap01SetBootMode::Stable||selected.mode==Ap01SetBootMode::Empty||t==30000)?Ap01SetHealthDecision::Approved:Ap01SetHealthDecision::Waiting));
-                    now+=30000;runtime.complete=true;runtime.started=running.count;
+                    CHECK(selector.observe(now,true,false)==Ap01SetHealthDecision::Approved);
+                    runtime.complete=true;runtime.started=running.count;
                     runtime.health.state=Ap01SupervisorState::Healthy;runtime.health.count=running.count;runtime.health.sampled_at=now;
                 }
             }
@@ -798,7 +837,7 @@ static int httpPeer(){
             Disk candidate;candidate.cut=1024;
             for(unsigned i=0;i<2;++i){auto n=modelU32(saved.data()+4*i);CHECK(n==320);candidate.files[paths[i]]={saved.begin()+8+320*i,saved.begin()+8+320*i+n};}
             Ap01SetJournal imported(candidate.ops(),mac);CHECK(imported.load()==R::Ok);const auto *after=imported.current();
-            CHECK(after&&after->sequence>before->sequence&&(after->phase==P::Succeeded||after->phase==P::FailedRolledBack));
+            CHECK(after&&after->sequence>before->sequence&&(after->phase==P::Succeeded||after->phase==P::RecoveryRequired));
             CHECK(!memcmp(before->transaction,after->transaction,16)&&!memcmp(before->requestDigest,after->requestDigest,32));
             CHECK(!memcmp(before->newDigest,after->newDigest,32)&&!memcmp(before->oldDigest,after->oldDigest,32));
             CHECK(before->oldVersion==after->oldVersion&&before->newVersion==after->newVersion&&before->changedBytes==after->changedBytes);
@@ -834,4 +873,4 @@ static int httpPeer(){
     }
     return 0;
 }
-int main(int argc,char **argv){if(argc==2&&!strcmp(argv[1],"--http-peer"))return httpPeer();CHECK(argc==4);httpParsing();runtimeReporting();httpService(argv[1],argv[2],argv[3]);fullTransactions(argv[1],argv[2],argv[3]);cleanup();cancellation();publication(argv[1]);manifestPublication(argv[2]);beginPlanning();codec();torn();recovery();corrupt();selection();observation();rebootScheduling();downloads();printf("AUT: %u checks; journal faults, publication, begin/commit/cancel/cleanup, single/batch success and whole-set rollback passed\n",checks);}
+int main(int argc,char **argv){if(argc==2&&!strcmp(argv[1],"--http-peer"))return httpPeer();CHECK(argc==4);httpParsing();runtimeReporting();httpService(argv[1],argv[2],argv[3]);fullTransactions(argv[1],argv[2],argv[3]);cleanup();cancellation();publication(argv[1]);manifestPublication(argv[2]);beginPlanning();codec();torn();recovery();corrupt();selection();observation();rebootScheduling();downloads();printf("AUT: %u checks; journal faults, publication, begin/commit/cancel/cleanup, single/batch success and failure containment passed\n",checks);}

@@ -27,6 +27,8 @@ typedef struct ap01_window {
     void *services; /* Firmware service, retained with this lifetime anchor. */
     void *event_root; /* Retain this window until its native DELETE completes. */
     unsigned dispatch_depth; /* UI-thread only; includes nested callbacks. */
+    void *update_progress; /* Resident Ap01UpdateProgress, shared with maintenance. */
+    void *update_view; /* Resident UI executor only. */
 } ap01_window;
 typedef struct ap01_lvgl_api {
     void *(*obj_create)(void *parent);

@@ -1,5 +1,6 @@
 #pragma once
 #include "native_filesystem.h"
+#include "update_progress.h"
 #include <memory>
 #include <stdint.h>
 
@@ -24,6 +25,8 @@ struct Ap01FirmwarePort {
     bool (*inspectSlot)(void *, unsigned, Ap01SlotImage &) = nullptr;
     int (*selectSlot)(void *, unsigned) = nullptr;
     bool (*bootHealthy)(void *) = nullptr;
+    Ap01UpdateProgress *progress = nullptr;
+    void (*trialTrace)(void *,int) = nullptr;
 };
 
 // One maintenance executor owns the transaction. Only its availability gate
@@ -41,6 +44,7 @@ class Ap01Firmware {
     uint64_t armedAt=0, healthySince=0;
     bool healthyObserved=false;
     void armBoot(uint64_t now);
+    void bootSafety(BootSafety);
     const char *safetyName() const;
     bool save();
     bool load();
@@ -48,6 +52,7 @@ class Ap01Firmware {
     bool saveStable(const Stable &);
     Ap01HttpReply slots(const Ap01HttpRequest &,const char *,uint64_t);
     void close();
+    void publish(Ap01UpdatePhase phase);
     void failed(const char *reason);
 public:
     Ap01Firmware(LittleFSClass &, const Ap01FirmwarePort &, const char *mac);

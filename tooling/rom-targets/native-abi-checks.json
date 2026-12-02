@@ -241,6 +241,30 @@
       "old": "0xa00b5238",
       "new": "0xa00a0a2a",
       "instruction_hex": "83a94400"
+    },
+    {
+      "contract": "Update display: lv_display_get_layer_top reads layer at offset708",
+      "old": "0xa0080f4c",
+      "new": "0xa007306c",
+      "instruction_hex": "83a4442c"
+    },
+    {
+      "contract": "Update filename: lv_label_t mode flags byte at offset92",
+      "old": "0xa0091f94",
+      "new": "0xa0084ccc",
+      "instruction_hex": "83c7c505"
+    },
+    {
+      "contract": "Update filename: lv_label_t clears expand and long mode together",
+      "old": "0xa0091ffa",
+      "new": "0xa0084d32",
+      "instruction_hex": "93f707fb"
+    },
+    {
+      "contract": "Update filename: lv_label_refr_text enters the DOT branch for mode 1",
+      "old": "0xa0091a6a",
+      "new": "0xa00847a2",
+      "instruction_hex": "0547e399e7e4"
     }
   ]
 }

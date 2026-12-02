@@ -9,3 +9,4 @@ const void *ap01DeviceCodeTitleFont();
 const void *ap01DeviceCodeNumberFont();
 
 const void *ap01WifiSsidFont();
+const void *ap01UpdateProgressFont();

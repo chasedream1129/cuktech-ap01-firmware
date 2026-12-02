@@ -30,10 +30,10 @@ public:
         if(dispatched.load(std::memory_order_acquire))return false;
         phase.store(uint32_t(Ap01RebootState::Idle),std::memory_order_release);return true;
     }
-    void tick(uint32_t now,void *context,void (*reboot)(void *)){
+    void tick(uint32_t now,void *context,void (*reboot)(void *),uint32_t minimumAge=250){
         if(state(now)!=Ap01RebootState::Pending)return;
         uint32_t age=now-requestedAt.load(std::memory_order_relaxed);
-        if(age<250||age>=0x80000000u)return;
+        if(age<minimumAge||age>=0x80000000u)return;
         uint32_t expected=uint32_t(Ap01RebootState::Pending);
         if(!phase.compare_exchange_strong(expected,uint32_t(reboot?Ap01RebootState::Invoked:Ap01RebootState::Failed),std::memory_order_acq_rel))return;
         if(reboot){dispatched.store(true,std::memory_order_release);reboot(context);} // No retry even if the native function returns.

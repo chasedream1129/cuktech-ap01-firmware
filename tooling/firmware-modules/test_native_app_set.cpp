@@ -42,7 +42,8 @@ static int32_t appEvent(void *p,uint32_t kind,const void *,uint32_t){
     auto &s=*(Instance *)p;++s.events;
     return kind==3?attach(s):AP01_APP_OK;
 }
-static int32_t health(void *){return AP01_APP_OK;}
+static bool startupPending=false;
+static int32_t health(void *){return startupPending?AP01_APP_PENDING:AP01_APP_OK;}
 struct Store {
     std::vector<uint8_t> packages[2],images[2];
     unsigned opens=0,closes=0,reserves=0,publishes=0;
@@ -289,20 +290,31 @@ int main(int argc,char **argv){
         if(fault==1)disk.scenario=20;
         auto selected=boot.stageSelected(selector);
         assert(!starts&&!backend.reserves&&disk.opens==disk.closes);
-        assert(selected.mode==(fault==4?Ap01SetBootMode::Stable:fault==0?Ap01SetBootMode::Trial:fault==1?Ap01SetBootMode::Maintenance:Ap01SetBootMode::Rollback));
+        assert(selected.mode==(fault==4?Ap01SetBootMode::Stable:fault==0?Ap01SetBootMode::Trial:Ap01SetBootMode::Maintenance));
         if(fault==0)assert(journal.current()->phase==Ap01SetPhase::TrialStarted);
         if(fault==1)assert(!journal.current());
-        if(fault==2||fault==3)assert(journal.current()->phase==Ap01SetPhase::RollbackStarted&&!selected.version);
+        if(fault==2||fault==3)assert(journal.current()->phase==Ap01SetPhase::RecoveryRequired&&!selected.version);
         disk.worker=false;disk.files.clear();
         Ap01NativeAppShared::poll(&boot.set().shared());
         assert(starts==((fault==0||fault==4)?2u:0u));assert(boot.set().writesDrained());
         if(fault==0||fault==4){
             disk.worker=true;
+            if(fault==4){
+                startupPending=true;
+                for(unsigned second=0;second<16;++second){
+                    Ap01NativeAppShared::poll(&boot.set().shared());boot.monitor(uint32_t(ap01Model.now));
+                    boot.healthSelected(selector,uint32_t(ap01Model.now));
+                    for(auto &instance:instances)assert(instance.api->writes_allowed(instance.context)==0);
+                    ap01Model.now+=1000;
+                }
+                startupPending=false;
+            }
             for(unsigned second=0;second<=30;++second){
                 Ap01NativeAppShared::poll(&boot.set().shared());boot.monitor(uint32_t(ap01Model.now));
+                assert(boot.status().state==Ap01SupervisorState::Healthy);
                 auto decision=boot.healthSelected(selector,uint32_t(ap01Model.now));
-                assert(decision==((fault==4||second==30)?Ap01SetHealthDecision::Approved:Ap01SetHealthDecision::Waiting));
-                for(auto &instance:instances)assert(instance.api->writes_allowed(instance.context)==int(fault==4||second==30));
+                assert(decision==Ap01SetHealthDecision::Approved);
+                for(auto &instance:instances)assert(instance.api->writes_allowed(instance.context)==1);
                 ap01Model.now+=1000;
             }
             assert(journal.current()->phase==Ap01SetPhase::Succeeded&&bool(journal.current()->cleanupPending)==(fault==0));
@@ -313,11 +325,12 @@ int main(int argc,char **argv){
             assert(gate.hold(false)&&!gate.writable());
             assert(boot.healthSelected(selector,uint32_t(ap01Model.now))==Ap01SetHealthDecision::Approved&&gate.writable());
             ap01Model.now+=5001;boot.monitor(uint32_t(ap01Model.now));
-            assert(boot.healthSelected(selector,uint32_t(ap01Model.now))==Ap01SetHealthDecision::Maintenance);
-            assert(boot.set().writesDrained());
-            assert(boot.status().fault==Ap01SupervisorFault::UiStale);
-            // Fresh UI + App health restores an already approved collection, but never bypasses a transaction hold.
+            assert(boot.healthSelected(selector,uint32_t(ap01Model.now))==Ap01SetHealthDecision::Approved);
+            assert(gate.writable()&&boot.status().fault==Ap01SupervisorFault::UiStale);
+            // A stale display never overrides a transaction hold.
             assert(gate.hold(true));
+            boot.healthSelected(selector,uint32_t(ap01Model.now));
+            assert(gate.held()&&!gate.writable());
             Ap01NativeAppShared::poll(&boot.set().shared());boot.monitor(uint32_t(ap01Model.now));
             assert(boot.status().state==Ap01SupervisorState::Healthy);
             assert(boot.healthSelected(selector,uint32_t(ap01Model.now))==Ap01SetHealthDecision::Approved);
@@ -330,6 +343,6 @@ int main(int argc,char **argv){
             assert(boot.set().writesDrained()&&boot.status().fault==Ap01SupervisorFault::Worker);
         }
     }
-    puts("journal-selected files: real package preflight, durable trial before UI execution, lost ACK denial, version mismatch/missing candidate -> empty rollback passed");
+    puts("journal-selected files: real package preflight, durable trial before UI execution, lost ACK denial, version mismatch/missing candidate -> maintenance passed");
     puts("native collection: Manifest preflight -> per-App C tables -> shared host; root rebuild, partial failure retention, maintenance, reader ownership and 15 worker-file staging scenarios passed (host entries)");
 }

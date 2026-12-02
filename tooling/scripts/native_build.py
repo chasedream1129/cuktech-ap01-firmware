@@ -25,7 +25,7 @@ PLATFORM_SOURCES = (
     'native_ota_image.c', 'native_slot.cpp', 'native_wifi_switch.cpp',
     'native_wifi_switch_port.cpp', 'native_maintenance.cpp', 'native_services.cpp',
     'native_http_transport.cpp', 'native_device_code_font.cpp',
-    'native_device_code_menu.cpp', 'native_device_code_hooks.cpp')
+    'native_device_code_menu.cpp', 'native_device_code_hooks.cpp', 'stock_boot_probe.cpp')
 FLAGS = ['-march=rv32imafc', '-mabi=ilp32f', '-Os', '-std=c++17', '-ffreestanding', '-fno-builtin',
          '-fno-exceptions', '-fno-rtti', '-fno-pic', '-mno-relax', '-msmall-data-limit=0',
          '-ffunction-sections', '-fdata-sections', '-fstack-usage', '-nostdlib',
@@ -213,7 +213,9 @@ def collect_budgets(out, executable, report):
     report['budget']['platform_services']={'state_bytes':service_state,'maintenance_bytes':maintenance,
         'app_handle_bytes':service_handle,'wifi_switch_bytes':wifi_switch,'filesystem_bytes':filesystem,
         'http_workspace_bytes_in_state':http_workspace,'request_parser_heap_bytes':0,
-        'additional_threads':0,'maintenance_threads':1,'maintenance_stack_bytes':16384,'persistent_format_changes':False,
+        'additional_threads':2,'network_log_stack_bytes':4096,'network_log_file_bytes':73728,
+        'boot_log_stack_bytes':4096,'boot_log_file_bytes_including_temporary':2048,
+        'maintenance_threads':1,'maintenance_stack_bytes':16384,'persistent_format_changes':True,
         'limits':'HTTP response/handler, allocator and ROM allocations still need separate accounting'}
     subprocess.run([executable('objcopy'),'-O','binary','--only-section=.ap01_menu_budget',
                     str(out/'native_device_code_menu.o'),str(budget_file)],check=True)

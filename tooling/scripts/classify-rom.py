@@ -44,6 +44,6 @@ if __name__ == '__main__':
     p.add_argument('rom', type=Path)
     a=p.parse_args()
     try:
-        print(json.dumps(classify(a.rom.read_bytes()), ensure_ascii=False, indent=2))
+        print(json.dumps(dict(classify(a.rom.read_bytes()), filename=a.rom.name), ensure_ascii=False, indent=2))
     except ValueError as error:
         p.error(str(error))

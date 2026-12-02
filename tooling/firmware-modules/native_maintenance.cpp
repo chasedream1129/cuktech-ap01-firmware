@@ -138,6 +138,8 @@ Ap01HttpReply Ap01Maintenance::handleLocked(const Ap01HttpRequest &request,uint6
         NativeJsonAllocator allocator;JsonDocument out(&allocator);
         out["device_mac"]=mac;out["fw_target"]=AP01_FIRMWARE_TARGET;out["boot_id"]=boot;imageIdentity(out);
         out["service"]="ap01-maintenance";out["http_port"]=18080;
+        if(port.firmware.progress&&!strcmp(request.path,"/api/maintenance/status"))
+            out["update_drawn_phase"]=unsigned(port.firmware.progress->drawn.load(std::memory_order_relaxed));
         Ap01SupervisorSnapshot appStatus{};
         if(port.appStatus){
             port.appStatus(port.context,appStatus);
@@ -153,6 +155,7 @@ Ap01HttpReply Ap01Maintenance::handleLocked(const Ap01HttpRequest &request,uint6
             const char *states[]={"starting","healthy","window_absent","fault"};
             const char *faults[]={"none","boot_failed","startup_timeout","maintenance_stale","ui_stale","app_failed","app_timeout","worker_failed"};
             runtime["state"]=uint32_t(status.state)<4?states[uint32_t(status.state)]:"unknown";
+            runtime["update_hold"]=status.updateHold;
             runtime["fault_health"]=status.fault_health;
             runtime["fault"]=uint32_t(status.fault)<8?faults[uint32_t(status.fault)]:"unknown";
             runtime["app_index"]=status.app_index;runtime["sampled_at_ms"]=status.sampled_at;

@@ -88,7 +88,7 @@ static void networkHttp(Ap01Application &app){
         bool okay=ap01ServeHttp(app,io,100,deadline);
         if(scenario==0||scenario==1||scenario==7){
             assert(okay&&wire.at==wire.input.size()&&wire.output.find("HTTP/1.1 503 ")==0);
-            assert(wire.output.find("app_trial_readonly")!=std::string::npos);
+            assert(wire.output.find("awaiting_write_approval")!=std::string::npos);
             auto headerEnd=wire.output.find("\r\n\r\n"),lengthAt=wire.output.find("Content-Length: ");assert(headerEnd!=std::string::npos&&lengthAt!=std::string::npos);
             assert(std::stoul(wire.output.substr(lengthAt+16))==wire.output.size()-headerEnd-4);
         }else{
@@ -281,6 +281,22 @@ int main(int argc,char **argv){
      failEveryWrite=true;assert(!failing.syncWritePermission(206,true)&&!failing.writesAllowed());
      unsigned failedAt=mutations;failEveryWrite=false;
      assert(!failing.syncWritePermission(207,true)&&mutations==failedAt&&!failing.writesAllowed());}
+    {
+        bool unavailable=false;
+        auto display=[](void *p,uint8_t *pixels,uint32_t gen){
+            if(*(bool *)p)return false;
+            return present(nullptr,pixels,gen);
+        };
+        Ap01Business retry(fs,{&unavailable,display},9);
+        assert(retry.begin(100,true));unavailable=true;
+        assert(retry.syncWritePermission(200,true)&&!retry.writesAllowed());
+        auto afterCommit=mutations;std::string committed=retry.context();
+        assert(!strcmp(retry.writeReason(),"write_restore_retry"));
+        unavailable=false;
+        assert(retry.syncWritePermission(1199,true)&&!retry.writesAllowed());
+        assert(retry.syncWritePermission(1200,true)&&retry.writesAllowed());
+        assert(committed==retry.context()&&afterCommit==mutations);
+    }
     assert(strcmp(business.context(),"before-trial")&&meta!=bytes(std::string(argv[1])+"/bundle/state.bin"));
     // Known coordination gap: transient platform contention is indistinguishable
     // from storage failure during writable restoration. Preserve this evidence
@@ -334,11 +350,11 @@ int main(int argc,char **argv){
         Ap01Business integrated(coordinatedFs,resumePort,7);assert(integrated.begin(214,true));
         unsigned unchanged=mutations;occupied=true;
         for(unsigned i=0;i<5;++i)assert(integrated.syncWritePermission(215+i,true)&&!integrated.writesAllowed());
-        assert(mutations==unchanged&&admission.calls==5);
+        assert(mutations==unchanged&&admission.calls==1);
         occupied=false;directFiles=&scoped;
-        assert(integrated.syncWritePermission(220,true)&&integrated.writesAllowed());
-        unsigned restored=mutations;assert(restored>unchanged&&admission.calls==6);
-        assert(integrated.syncWritePermission(221,true)&&mutations==restored&&admission.calls==6);
+        assert(integrated.syncWritePermission(1215,true)&&integrated.writesAllowed());
+        unsigned restored=mutations;assert(restored>unchanged&&admission.calls==2);
+        assert(integrated.syncWritePermission(1216,true)&&mutations==restored&&admission.calls==2);
         Ap01Business integratedFailure(coordinatedFs,resumePort,8);assert(integratedFailure.begin(222,true));
         failEveryWrite=true;assert(!integratedFailure.syncWritePermission(223,true));failEveryWrite=false;
         unsigned failedCalls=admission.calls,failedMutations=mutations;

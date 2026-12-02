@@ -10,6 +10,7 @@
 
 - **ArduinoJson 7.4.3**（Benoit BLANCHON，MIT）：独立构建所需头文件保存在 `tooling/vendor/ArduinoJson/src/`，原始许可见 [LICENSE.txt](tooling/vendor/ArduinoJson/LICENSE.txt)。版本固定，不在构建期间下载依赖。
 - `native_sha256.cpp` 复用 Codex Status contributors 的既有 MIT 字节工具实现，独立构建不需要读取外部 App 源码。
+- **Noto Sans SC**（Adobe，SIL Open Font License 1.1）：更新界面的中文字形子集见 `tooling/firmware-modules/native_update_font.inc`，原始许可见 [NotoSansSC-OFL.txt](tooling/firmware-modules/NotoSansSC-OFL.txt)。
 
 - **CUKTECH AP01 固件**（`1.0.2_0031` / `1.0.2_0041` / `1.0.2_0055`）：版权归 CUKTECH / 小米生态链所有。
   本仓库收录未经修改的 `roms/0031/ap01-1.0.2_0031.bin`、`roms/0041/ap01-1.0.2_0041.bin` 和 `roms/0055/ap01-1.0.2_0055.bin`，文件名、字节数与 SHA256

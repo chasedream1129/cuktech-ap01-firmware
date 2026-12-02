@@ -5,14 +5,20 @@
 #define ROM_FN(address,type) ((type)(uintptr_t)(address))
 namespace {
 using namespace ap01_native;
-int result(int n){if(n>=0)return n;int e=*ROM_FN(AP01_ROM_ADDR(0xa00267c0),int *(*)())();if(e==4||e==11)return AP01_NET_AGAIN;return AP01_NET_IO;}
-int listen(void *,uint16_t port,bool udp){return listener(port,udp);}
+int result(int n){
+    if(n>=0)return n;
+    int code=transportError();
+    return code==-4||code==-11?AP01_NET_AGAIN:code;
+}
+int listen(uint16_t port,bool udp,void *context,Ap01NetEventSink sink){
+    return listenerObserved(port,udp,context,sink);
+}
 int accept(void *,int fd){return result(ap01_native::accept(fd));}
-int close(void *,int fd){return ROM_FN(AP01_ROM_ADDR(0xa0026888),int (*)(int))(fd);}
+int close(void *,int fd){return closeFdResult(fd);}
 int poll(void *,int fd,unsigned events){
     PollFd p{};p.fd=fd;p.events=events;
     int n=ROM_FN(AP01_ROM_ADDR(0xa003f546),int (*)(PollFd *,unsigned,int))(&p,1,0);
-    if(n<0)return result(n)==AP01_NET_AGAIN?0:AP01_NET_IO;
+    if(n<0){int code=result(n);return code==AP01_NET_AGAIN?0:code;}
     if(p.revents&events)return int(p.revents&events);
     return p.revents&(8|16|32)?AP01_NET_IO:0;
 }
@@ -30,4 +36,4 @@ int send(void *,int fd,const uint8_t *bytes,uint32_t n,const Ap01Peer *peer){
         (fd,bytes,n,0x40,peer?&address:nullptr,peer?sizeof(address):0));
 }
 }
-Ap01AppNetworkPort ap01NativeAppNetworkPort(){return {nullptr,listen,accept,close,poll,receive,send};}
+Ap01AppNetworkPort ap01NativeAppNetworkPort(){return {nullptr,nullptr,accept,close,poll,receive,send,listen};}

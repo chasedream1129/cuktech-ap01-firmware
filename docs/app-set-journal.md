@@ -30,11 +30,11 @@
 
 阶段编号依次为 Receiving=1、Ready、SwitchPending、TrialStarted、RollbackPending、RollbackStarted、Succeeded、FailedRolledBack、RecoveryRequired、Cancelled。
 
-正常路径为 Receiving → Ready → SwitchPending → TrialStarted → Succeeded。所有变更包 Ready 后才能离开接收阶段进入 Ready。SwitchPending/TrialStarted 失败转 RollbackPending → RollbackStarted → FailedRolledBack。恢复也失败则进入 RecoveryRequired。Receiving/Ready/SwitchPending 可在候选未执行且重启回调未调用时取消。各非终态均可转 RecoveryRequired。
+正常路径为 Receiving → Ready → SwitchPending → TrialStarted → Succeeded。所有变更包 Ready 后才能离开接收阶段进入 Ready。SwitchPending/TrialStarted 启动失败进入 RecoveryRequired；显式撤销和历史回退事务仍可使用 RollbackPending、RollbackStarted、FailedRolledBack。Receiving/Ready/SwitchPending 可在候选未执行且重启回调未调用时取消。各非终态均可转 RecoveryRequired。
 
-trial/rollback 次数分别只允许在进入相应 Started 时从 0 增到 1，必须同时记录非零 boot_id，二者不可相同；同事务后续记录不能换 boot_id 或重置次数。允许候选预检失败、尚未运行 trial 就进入 rollback。RollbackPending 起必须有非零错误，后续保持首个错误。每事务的 principal、请求指纹、集合摘要/版本、变更位图和字节总量不可改变；Ready 位只能增加。
+trial/rollback 次数分别只允许在进入相应 Started 时从 0 增到 1，必须同时记录非零 boot_id，二者不可相同；普通事务转换保留 boot_id 和次数。已执行的回退失败后，显式重试旧集合回退可清除旧 rollback boot_id 和次数；保留 trial 身份和首个错误。允许候选预检失败、尚未运行 trial 就进入 rollback。RollbackPending 起必须有非零错误，后续保持首个错误。每事务的 principal、请求指纹、集合摘要/版本、变更位图和字节总量不可改变；Ready 位只能增加。
 
-只有 Succeeded、FailedRolledBack、Cancelled 且 cleanup_pending=0 可开始不同事务，新事务必须从 Receiving/ready_mask=0 开始；其旧摘要和版本必须等于前一事务确定的活动集合。RecoveryRequired 不自动接受新事务，需要独立的显式恢复策略。初始空集合失败完成回退后可再次安装。首次创建日志前的当前集合验证属于安装服务责任。
+Succeeded、FailedRolledBack、Cancelled 或 RecoveryRequired 且 cleanup_pending=0 可开始不同事务，新事务必须从 Receiving/ready_mask=0 开始；其旧摘要和版本必须等于前一事务确定的活动集合。RecoveryRequired 保留原事务；已尝试过回退时，维护端可使用带原事务身份和回执序号的 [手动重试旧集合回退](app-set-http.md#手动重试旧集合回退)。初始空集合失败完成回退后可再次安装。首次创建日志前的当前集合验证属于安装服务责任。
 
 ## 持久化与未知结果
 
@@ -80,11 +80,11 @@ python3 -B tooling/scripts/test-app-set-journal.py --out build/app-install \
 
 ## 连续健康确认与写许可
 
-选择器在发布 UI 加载前记录观察起点，重复 beginObservation 不重置预算。首次全集合 Healthy 必须在 10 秒内出现，随后连续健康 30 秒，整段预算最多 40 秒。未健康状态（含 WindowAbsent）或两次观察间隔大于 1 秒打断连续计时；超时/故障通过既有失败裁决持久安排回退或维护。uint32 毫秒差处理正常时钟回绕。
+选择器在发布 UI 加载前记录观察起点，重复 beginObservation 不重置预算。试运行和回滚要求在 30 秒内取得首次全集合 Healthy，超时或故障进入维护。已经持久确认的稳定集合再次启动时，选择器等待本次监督器报告 Healthy 后才开放写权限；启动超时和故障由监督器判定。uint32 毫秒差处理正常时钟回绕。
 
-事务 worker 调用 `healthSelected` 读取独立监督快照，不直接执行 App 健康回调。只有连续观察通过且 Succeeded/FailedRolledBack 持久写入及读回成功才开放共享写门；Unknown 保持关闭。成功不安排第二次重启，cleanup_pending 保留给后续垃圾回收。持久成功后新出现的监督故障会关闭写门并返回维护，不把已提交集合在线回退。
+事务 worker 调用 `healthSelected` 读取独立监督快照，不直接执行 App 健康回调。只有健康确认且 Succeeded/FailedRolledBack 持久写入及读回成功才开放共享写门；Unknown 保持关闭。成功不安排第二次重启，cleanup_pending 保留给后续垃圾回收。持久成功后新出现的监督故障会关闭写门并返回维护，不把已提交集合在线回退。
 
-宿主集成测试检查两 App 在前 30 秒均不可写、确认落盘后同时可写，以及后续 UI 停滞撤销写许可。日志/选择器累计 11232 断言还覆盖启动超时、健康中断、观察缺口、确认写入丢 ACK 与时间回绕。生产 worker 调度、重启执行/失败回执、HTTP 状态和完整 RV32 模型链仍待接入。
+宿主集成测试覆盖慢启动期间保持只读、确认后同时可写，以及 UI 心跳单独超时时保留已有写许可。升级事务持有写锁或监督器发现明确故障时，业务写入仍受保护。日志/选择器累计 11232 断言还覆盖启动超时、健康中断、观察缺口、确认写入丢 ACK 与时间回绕。生产 worker 调度、重启执行/失败回执、HTTP 状态和完整 RV32 模型链仍待接入。
 
 ## 有界重启安排
 

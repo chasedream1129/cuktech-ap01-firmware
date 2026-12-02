@@ -27,7 +27,7 @@ public:
     Ap01SetHealthDecision healthSelected(Ap01SetSelector &,uint32_t now);
     void monitor(uint32_t now);
     void workerFailed(){supervisor.fail(Ap01SupervisorFault::Worker);}
-    Ap01SupervisorSnapshot status()const;
+    Ap01SupervisorSnapshot status();
     Ap01RuntimeSnapshot runtime();
     void journalStatus(Ap01SetJournalResult result,const Ap01SetJournal &journal){
         uint32_t phase=journal.current()?uint32_t(journal.current()->phase):0;
@@ -37,7 +37,7 @@ public:
     Ap01SetService *installService()const{return installer.load(std::memory_order_acquire);}
     const Ap01ManifestLimits &installLimits()const{return limits;}
     Ap01AppReboot &installReboot(){return reboot;}
-    void dispatchReboot(uint32_t now,void *context,void (*callback)(void *)){reboot.tick(now,context,callback);}
+    void dispatchReboot(uint32_t now,void *context,void (*callback)(void *)){reboot.tick(now,context,callback,750);}
     Ap01NativeAppSet &set(){return apps;}
     Ap01SetFilesResult fileResult()const{return ioResult.load(std::memory_order_acquire);}
     Ap01AppSetResult result()const{return bootResult.load(std::memory_order_acquire);}

@@ -1,6 +1,7 @@
 // Host ASan/UBSan only. Uses a complete real candidate as the stream fixture;
 // flash callbacks are a private byte array, never a physical device.
 #include "native_maintenance.h"
+#include "network_log.h"
 #ifndef AP01_MAINTENANCE_ONLY_TEST
 #include "http.h"
 #include "test_maintenance_app.h"
@@ -90,6 +91,10 @@ void unboundMaintenance(const std::string &folder,const std::string &image,Disk 
     fake.expected=image;fake.identity.length=image.size();fake.identity.crc=1234;memcpy(fake.identity.build,fake.build,33);
     LittleFSClass fs(ops,folder.c_str());assert(fs.inspect("/bindings.bin")==0);
     Ap01MaintenancePort servicePort{&disk,fake.callbacks()};
+    Ap01UpdateProgress progress;
+    servicePort.firmware.progress=&progress;
+    Ap01UpdateSnapshot screen;uint32_t seen=0;
+    const char *filename="ap01-0055-app-platform-测试版.bin";
     servicePort.deviceCode=[](void *p,char out[9]){memcpy(out,((Disk *)p)->code,9);return 0;};
     {
         auto check=[](const Ap01HttpReply &reply,int status,const char *error){
@@ -148,19 +153,25 @@ void unboundMaintenance(const std::string &folder,const std::string &image,Disk 
         Ap01HttpWorkspace workspace;
         assert(maintenance.handle(request("GET","/api/diagnostic/versions",{},""),1).status==401);
         auto versions=maintenance.handle(request("GET","/api/diagnostic/versions",{},disk.code),1);
-        assert(versions.status==200 && strstr(versions.bytes.c_str(),"\"modified_version\":\"0.1.3\""));
+        assert(versions.status==200 && strstr(versions.bytes.c_str(),"\"modified_version\":\"0.1.4\""));
         assert(strstr(versions.bytes.c_str(),"\"supports_app\":false") && strstr(versions.bytes.c_str(),"\"apps\":[]"));
         disk.denyLock=true;
         assert(maintenance.handle(request("GET","/health",{},disk.code),1).status==200);
         disk.denyLock=false;
         assert(maintenance.handle(request("GET","/api/firmware/slots",{},disk.code),1).status==200);
         assert(maintenance.handle(request("POST","/api/firmware/begin",beginBody(image),"99999999"),1).status==401&&!fake.opens);
-        auto begun=maintenance.handle(request("POST","/api/firmware/begin",beginBody(image),disk.code),1);
+        auto body=beginBody(image);body.pop_back();
+        assert(maintenance.handle(request("POST","/api/firmware/begin",body+",\"filename\":\"/path/to/rom\"}",disk.code),1).status==400);
+        body+=",\"filename\":\""+std::string(filename)+"\"}";
+        auto begun=maintenance.handle(request("POST","/api/firmware/begin",body,disk.code),1);
         if(begun.status!=200)fprintf(stderr,"unbound begin: %d %s\n",begun.status,begun.bytes.c_str());
         assert(begun.status==200&&fake.opens==1);
+        assert(progress.read(screen,seen)&&screen.phase==Ap01UpdatePhase::Uploading&&!strcmp(screen.name,filename));
+        auto focus=screen.focus;
         auto first=image.substr(0,32768);
         Stream wire;wire.input="POST /api/firmware/chunk?request_id=fw-test&offset=0 HTTP/1.1\r\nAuthorization: Bearer 01234567\r\nContent-Type: application/octet-stream\r\nContent-Length: 32768\r\n\r\n"+first;
         assert(ap01ServeMaintenanceHttp(maintenance,{&wire,receive,send},2,5000,&workspace)&&wire.output.rfind("HTTP/1.1 200 ",0)==0);
+        assert(progress.read(screen,seen)&&screen.focus==focus&&screen.received==32768&&screen.total==image.size());
         strcpy(disk.code,"76543210");
         auto chunk=request("POST","/api/firmware/chunk",first,"01234567");chunk.contentType="application/octet-stream";chunk.requestId="fw-test";chunk.offset="0";
         assert(maintenance.handle(chunk,3).status==401&&fake.writes==1);
@@ -176,6 +187,7 @@ void unboundMaintenance(const std::string &folder,const std::string &image,Disk 
         assert(maintenance.handle(request("GET","/api/firmware/fw-test",{},"0123456789abcdef0123456789abcdef"),6).status==401);
         assert(maintenance.handle(request("POST","/api/firmware/reboot",commitBody,disk.code),7).status==200);
         maintenance.afterResponse(true);assert(fake.reboots==1&&fs.inspect("/bindings.bin")==0);
+        assert(progress.read(screen,seen)&&screen.phase==Ap01UpdatePhase::Rebooting&&!strcmp(screen.name,filename));
     }
     const char *hex="0123456789abcdef";
     for(unsigned i=0;i<16;++i){uint8_t b=image[0x675000+36+i];fake.build[2*i]=hex[b>>4];fake.build[2*i+1]=hex[b&15];}
@@ -183,6 +195,7 @@ void unboundMaintenance(const std::string &folder,const std::string &image,Disk 
     {
         Ap01Maintenance maintenance(fs,servicePort,{},"AABBCCDDEEFF",31);assert(maintenance.begin());
         assert(maintenance.handle(request("GET","/api/firmware/fw-test",{},disk.code),10).status==200);
+        assert(progress.read(screen,seen)&&screen.phase==Ap01UpdatePhase::Succeeded&&!strcmp(screen.name,filename));
         auto change=std::string("{\"device_mac\":\"AABBCCDDEEFF\",\"request_id\":\"local-switch\",\"target_slot\":0,\"expected_revision\":1,\"expected_image_crc\":1234}");
         assert(maintenance.handle(request("POST","/api/firmware/switch",change,"01234567"),11).status==401&&!fake.selections);
         assert(maintenance.handle(request("POST","/api/firmware/switch",change,disk.code),12).status==200&&fake.selected==0&&fake.selections==1);
@@ -192,10 +205,70 @@ void unboundMaintenance(const std::string &folder,const std::string &image,Disk 
     puts("unbound maintenance: menu-code HTTP OTA, rotation/replay, reboot receipt/restart and no-stable slot switch passed; no binding created");
 }
 
+// Boot/slot transitions use new logger instances over the same filesystem.
+static void networkLogRecovery(const std::string &root,Disk &disk,Ap01VfsOps ops) {
+    const std::string folder=root+"/log";
+    assert(!mkdir(folder.c_str(),0700));
+    LittleFSClass fs(ops,folder.c_str());
+    constexpr char build[]="0123456789abcdef0123456789abcdef";
+    Ap01NetworkLog first;
+    first.note(0,Ap01NetEvent::CloseBusy,0,100);
+    first.note(0,Ap01NetEvent::Close,-19,110);
+    first.note(1,Ap01NetEvent::Accept,0,120);
+    first.tick(fs,111,1,build,150,0);
+    const std::string bank0=folder+"/netlog.0";
+    auto original=readAll(bank0.c_str());
+    assert(original.size()==Ap01NetworkLog::bytes);
+    // Simulate power loss during the second record.
+    {std::ofstream tail(bank0,std::ios::binary|std::ios::app);tail.write("ANL1",4);}
+    Ap01NetworkLog second;
+    second.tick(fs,222,0,build,7,1795600000);
+    uint32_t seq,errors,lost;second.status(seq,errors,lost);
+    assert(seq==2&&!errors&&!lost&&readAll(bank0.c_str())==original+"ANL1");
+    // Bind the real authenticated maintenance router to the temporary disk.
+    Ap01MaintenancePort port{};
+    port.deviceCode=[](void *,char out[9]) {memcpy(out,"01234567",9);return 0;};
+    port.diagnostic.context=(void *)bank0.c_str();
+    port.diagnostic.file=[](void *context,const char *path,uint32_t at,uint8_t *out,unsigned n,uint32_t *total){
+        if(strcmp(path,"/resource/ap01-diag/netlog.0"))return -2;
+        auto data=readAll(static_cast<const char *>(context));*total=data.size();
+        if(at>*total)return -22;
+        unsigned count=std::min(n,*total-at);memcpy(out,data.data()+at,count);return int(count);
+    };
+    Ap01Maintenance service(fs,port,{},"AABBCCDDEEFF",222);assert(service.begin());
+    const std::string body=R"({"device_mac":"AABBCCDDEEFF","path":"/resource/ap01-diag/netlog.0","offset":0,"length":192})";
+    assert(service.handle(request("POST","/api/diagnostic/file",body,"wrong"),100).status==401);
+    auto reply=service.handle(request("POST","/api/diagnostic/file",body,disk.code),101);
+    std::string hex;
+    for(unsigned char c:original){const char *digits="0123456789abcdef";hex+=digits[c>>4];hex+=digits[c&15];}
+    assert(reply.status==200&&text(reply.bytes).find(hex)!=std::string::npos);
+    // Check write failure and low-space refusal without damaging the previous bank.
+    disk.failSave=true;
+    second.note(1,Ap01NetEvent::Poll,-5,30000);
+    second.tick(fs,222,0,build,30007,0);
+    second.status(seq,errors,lost);assert(seq==2&&errors==1);
+    disk.failSave=false;
+    auto small=ops;
+    small.statfs=[](void *,const char *,uint64_t *total,uint64_t *used){*total=0x140000;*used=*total-4096;return 0;};
+    LittleFSClass lowSpace(small,folder.c_str());
+    second.tick(lowSpace,222,0,build,60007,0);
+    second.status(seq,errors,lost);assert(seq==2&&errors==2);
+    for(unsigned i=1;i<=400;++i)second.tick(fs,222,0,build,60007+300000ull*i,0);
+    second.status(seq,errors,lost);assert(seq==402&&errors==2);
+    for(unsigned i=0;i<3;++i){
+        auto file=fs.open(("/netlog."+std::to_string(i)).c_str(),"r");
+        assert(file&&file.size()<=Ap01NetworkLog::bytes*Ap01NetworkLog::recordsPerFile);
+    }
+    Ap01NetworkLog reboot;reboot.tick(fs,333,1,build,8,0);
+    reboot.status(seq,errors,lost);assert(seq==403&&!errors);
+    puts("network log: previous boot authenticated export, torn write, rotation and space failure passed");
+}
+
 int main(int argc,char **argv){
     assert(argc==3);std::string root=argv[1],image=readAll(argv[2]);assert(image.size()>=6769704);
     Disk disk;Ap01VfsOps ops{&disk,prepare,openFile,closeFile,readFile,writeFile,seekFile,sizeFile,exists,mkdirFile,removeFile,renameFile,capacity};
     // The preceding application smoke test created this controlled binding.
+    networkLogRecovery(root,disk,ops);
     Flash flash;flash.expected=image;
     unboundMaintenance(root+"/f21",image,disk,ops);
 #ifndef AP01_MAINTENANCE_ONLY_TEST

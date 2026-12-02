@@ -14,6 +14,7 @@ struct Ap01DiagnosticPort {
     const char *romBuild = nullptr;
     // Non-null only when this ROM supports file App loading. Snapshot is read-only.
     Ap01RuntimeSnapshot (*runtime)(void *) = nullptr;
+    bool (*logStatus)(void *,uint32_t &seq,uint32_t &errors,uint32_t &dropped) = nullptr;
 };
 Ap01HttpReply ap01DiagnosticHttp(const Ap01DiagnosticPort &, const Ap01HttpRequest &,
                                     const char *mac, uint64_t boot);

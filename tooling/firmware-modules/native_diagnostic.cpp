@@ -78,6 +78,12 @@ Ap01HttpReply ap01DiagnosticHttp(const Ap01DiagnosticPort &port, const Ap01HttpR
             }
         }
     }
+    if(status&&port.logStatus) {
+        uint32_t seq,errors,dropped;
+        auto log=output["network_log"].to<ArduinoJson::JsonObject>();
+        log["writer_started"]=port.logStatus(port.context,seq,errors,dropped);
+        log["last_saved_seq"]=seq;log["write_errors"]=errors;log["dropped_events"]=dropped;
+    }
     if(status&&port.trace) {
         Ap01WifiTraceSnapshot snapshot;
         if(!port.trace(port.context,snapshot))return failure(503,"trace_busy");

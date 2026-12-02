@@ -12,6 +12,8 @@ typedef struct Ap01Peer {uint8_t ip[4];uint16_t port,reserved;} Ap01Peer;
  * wait returns event bits (read=1/write=4), 0 timeout, negative error.
  * send/receive return bytes (TCP receive 0 = EOF); all other calls return 0
  * on success except listen/accept, which return positive handles.
+ * close invalidates the handle immediately. A zero result transfers any
+ * deferred release to the platform if another network operation is in flight.
  * listen admits only ports assigned by the platform to this App.
  */
 typedef struct Ap01NetworkOps {

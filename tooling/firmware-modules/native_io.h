@@ -2,6 +2,7 @@
 #define AP01_NATIVE_IO_H
 #include <stddef.h>
 #include <stdint.h>
+#include "network_events.h"
 namespace ap01_native {
 struct PollFd {int32_t fd;uint32_t events,revents;void *privateFields[3];};
 struct Address {uint16_t family,port;uint32_t ip;uint8_t padding[8];};
@@ -16,12 +17,19 @@ bool monotonicMs(uint64_t &);
 uintptr_t threadIdentity();
 void pause(unsigned ms);
 void closeFd(int fd);
+int closeFdResult(int fd);
+int transportError(int fallback=-5);
 bool randomBytes(void *,uint8_t *,size_t);
 bool wifiMac(char (&text)[13]);
+int wifiLinkState();
 bool waitFd(int fd,unsigned events,uint64_t deadline);
+int waitFdResult(int fd,unsigned events,uint64_t deadline);
 int receive(void *,uint8_t *,size_t,uint64_t);
+int receiveResult(void *,uint8_t *,size_t,uint64_t);
 int send(void *,const uint8_t *,size_t,uint64_t);
+int sendResult(void *,const uint8_t *,size_t,uint64_t);
 int listener(unsigned port,bool udp=false);
+int listenerObserved(unsigned port,bool udp,void *,Ap01NetEventSink);
 int accept(int fd);
 int receiveFrom(int fd,uint8_t *,size_t,Address *,unsigned *);
 int sendTo(int fd,const void *,size_t,const Address *,unsigned);

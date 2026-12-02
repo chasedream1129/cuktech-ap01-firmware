@@ -37,6 +37,7 @@ static_assert(offsetof(Font, data) == 24 && offsetof(Font, fallback) == 28, "004
 static_assert(sizeof(Glyph) == 8 && sizeof(Cmap) == 20 && sizeof(FontData) == 24,
               "0041 compact fmt_txt font ABI");
 #include "native_device_code_font.inc"
+#include "native_update_font.inc"
 // Stock selected face has all ten digits; the normal subset lacks 5/6/7/9.
 // Keep an error-text fallback, but never mix individual digit faces.
 static const Font NumberFont = {AP01_ROM_ADDR(0xa00e4864),AP01_ROM_ADDR(0xa00e45aa),0,20,2,0x0001fe00,
@@ -45,9 +46,14 @@ static const Font NumberFont = {AP01_ROM_ADDR(0xa00e4864),AP01_ROM_ADDR(0xa00e45
 // including Y and every digit. One face for the whole SSID in both states.
 static const Font WifiFont = {AP01_ROM_ADDR(0xa00e4864),AP01_ROM_ADDR(0xa00e45aa),0,16,3,0x0001ff00,
     (const void *)AP01_ROM_ADDR(0xa025fad8),&NormalFont,nullptr};
+static const Font UpdateFallback = {AP01_ROM_ADDR(0xa00e4864),AP01_ROM_ADDR(0xa00e45aa),0,20,3,0x0001ff00,
+    &UpdateData,&NormalFont,nullptr};
+static const Font UpdateFont = {AP01_ROM_ADDR(0xa00e4864),AP01_ROM_ADDR(0xa00e45aa),0,20,3,0x0001ff00,
+    (const void *)AP01_ROM_ADDR(0xa025fad8),&UpdateFallback,nullptr};
 }
 
 const void *ap01WifiSsidFont() {return &WifiFont;}
+const void *ap01UpdateProgressFont() {return &UpdateFont;}
 
 const void *ap01DeviceCodeFont(bool selected) {
     return selected ? &SelectedFont : &NormalFont;

@@ -12,7 +12,7 @@ void path(char *out,const char *prefix,const uint8_t *digest,unsigned bytes,cons
 R ap01CleanupSet(Ap01SetJournal &journal,const Ap01VfsOps &io,const Ap01Manifest *old,const Ap01Manifest &candidate){
     if(!journal.writable())return R::Unknown;
     const auto *r=journal.current();if(!r)return R::State;
-    if(r->phase!=P::Succeeded&&r->phase!=P::FailedRolledBack&&r->phase!=P::Cancelled)return R::State;
+    if(r->phase!=P::Succeeded&&r->phase!=P::FailedRolledBack&&r->phase!=P::Cancelled&&r->phase!=P::RecoveryRequired)return R::State;
     if(candidate.count>8||(old&&old->count>8)||candidate.sequence!=r->newVersion||memcmp(candidate.digest,r->newDigest,32)||
         (old?(old->sequence!=r->oldVersion||memcmp(old->digest,r->oldDigest,32)):r->oldVersion!=0))return R::Identity;
     if(!r->cleanupPending)return R::Ok;

@@ -11,12 +11,31 @@ extern "C" {
 namespace {
 constexpr uint32_t MIN_ROM=296, MAX_ROM=0x700000, MANIFEST=0x675000;
 constexpr uint32_t HEALTH_WINDOW_MS=30000, TRIAL_TIMEOUT_MS=60000;
+using UI=Ap01UpdatePhase;
 enum Phase { Receiving=1, Committing=2, Applied=3, Failed=4, Unknown=5 };
 uint32_t le32(const uint8_t *p) {return uint32_t(p[0])|uint32_t(p[1])<<8|uint32_t(p[2])<<16|uint32_t(p[3])<<24;}
 void put32(uint8_t *p,uint32_t n) {for(unsigned i=0;i<4;++i)p[i]=uint8_t(n>>(8*i));}
 bool id(const char *p) {
     size_t n=p?strlen(p):0;if(!n||n>64)return false;
     for(;*p;++p)if(!((*p>='a'&&*p<='z')||(*p>='A'&&*p<='Z')||(*p>='0'&&*p<='9')||*p=='-'||*p=='_'))return false;
+    return true;
+}
+// A display-only UTF-8 basename. Keep paths and control bytes off the screen.
+bool packageName(JsonVariantConst field) {
+    if(field.isNull())return true;
+    if(!field.is<const char *>())return false;
+    auto value=field.as<JsonString>();
+    if(value.size()>255)return false;
+    const auto *p=(const unsigned char *)value.c_str();
+    for(size_t i=0;i<value.size();){
+        unsigned c=p[i++];
+        if(c<32||c==127||c=='/'||c=='\\')return false;
+        if(c<128)continue;
+        unsigned n=c>=0xc2&&c<=0xdf?1:c>=0xe0&&c<=0xef?2:c>=0xf0&&c<=0xf4?3:0;
+        if(!n||value.size()-i<n||(c==0xc2&&p[i]<0xa0)||(c==0xe0&&p[i]<0xa0)||(c==0xed&&p[i]>=0xa0)||
+           (c==0xf0&&p[i]<0x90)||(c==0xf4&&p[i]>=0x90))return false;
+        while(n--)if((p[i++]&0xc0)!=0x80)return false;
+    }
     return true;
 }
 bool romKind(const char *kind) {
@@ -49,8 +68,8 @@ bool matches(File &f,const uint8_t *p,size_t n) {
 }
 }
 struct Ap01Firmware::Record {
-    String owner,request,targetBuild,error,romKind="third_party";
-    bool force=false;
+    String owner,request,targetBuild,error,filename,romKind="third_party";
+    bool force=false,showBootResult=false;
     uint32_t revision=0,length=0,recoveryCrc=0,position=0,lastOffset=0,lastBytes=0;
     uint64_t deadline=0;
     Phase phase=Receiving;
@@ -130,7 +149,16 @@ Ap01HttpReply Ap01Firmware::slots(const Ap01HttpRequest &request,const char *pri
 Ap01Firmware::Ap01Firmware(LittleFSClass &filesystem,const Ap01FirmwarePort &callbacks,const char *identity)
     :fs(filesystem),port(callbacks) {memcpy(mac,identity,13);}
 Ap01Firmware::~Ap01Firmware() {close();}
-void Ap01Firmware::afterResponse(bool sent) {bool requested=rebootPending;rebootPending=false;if(requested&&sent&&port.reboot)port.reboot(port.context);}
+void Ap01Firmware::publish(UI phase) {
+    if(port.progress&&record&&!record->switching)
+        port.progress->publish(Ap01UpdateKind::Rom,phase,record->request.c_str(),record->filename.c_str(),
+            record->position,record->length,0,0,phase==UI::Failed||phase==UI::Unknown?record->error.c_str():nullptr);
+}
+void Ap01Firmware::afterResponse(bool sent) {
+    if(!rebootPending)return;
+    rebootPending=false;
+    if(sent&&port.reboot){publish(UI::Rebooting);port.reboot(port.context);}
+}
 bool Ap01Firmware::available() const {return port.busy&&port.open&&port.write&&port.verify&&port.commit&&port.close&&port.build;}
 void Ap01Firmware::close() {if(opened){port.close(port.context);opened=false;}}
 bool Ap01Firmware::blocksBusiness() const {
@@ -140,32 +168,51 @@ const char *Ap01Firmware::safetyName() const {
     switch(safety){case StableRunning:return "stable_running";case Armed:return "armed";case Healthy:return "healthy_locked";
         case RetainedStable:return "retained_stable";case SafetyUnknown:return "unknown";default:return "unconfigured";}
 }
+void Ap01Firmware::bootSafety(BootSafety next) {
+    safety=next;
+    if(port.trialTrace)port.trialTrace(port.context,int(next));
+}
 void Ap01Firmware::armBoot(uint64_t now) {
-    if(!port.runningSlot||!port.selectSlot||!stable)return;
+    if(!port.runningSlot||!port.selectSlot||!stable){bootSafety(Unconfigured);return;}
     int running=port.runningSlot(port.context);
-    if(running<0||running>1){safety=SafetyUnknown;return;}
-    if(unsigned(running)==stable->slot){safety=StableRunning;return;}
-    if(!port.bootHealthy){safety=Unconfigured;return;}
+    if(running<0||running>1){bootSafety(SafetyUnknown);return;}
+    if(unsigned(running)==stable->slot){bootSafety(StableRunning);return;}
+    if(!port.bootHealthy){bootSafety(Unconfigured);return;}
     if(record&&record->targetSlot==running&&record->targetBuild==port.build&&
        (record->phase==Applied||record->phase==Committing||record->phase==Unknown||record->trialPending)) {
         // Old stable ROMs understand Failed, and remain usable after fallback.
         // Keep this durable trial receipt until a new explicit transaction.
         record->trialPending=true;record->phase=Failed;record->error="boot_trial_pending";booted=true;
-        if(!save()){corrupt=true;safety=SafetyUnknown;return;}
+        if(!save()){corrupt=true;bootSafety(SafetyUnknown);return;}
     }
-    safety=port.selectSlot(port.context,stable->slot)==1?Armed:SafetyUnknown;
+    bootSafety(port.selectSlot(port.context,stable->slot)==1?Armed:SafetyUnknown);
     armedAt=now;
 }
 void Ap01Firmware::tick(uint64_t now) {
     if(record&&record->phase==Receiving&&now>=record->deadline)failed("receive_timeout");
     if(safety!=Armed)return;
-    if(now>=armedAt&&now-armedAt>=TRIAL_TIMEOUT_MS){safety=RetainedStable;if(record&&record->trialPending)record->error="boot_health_timeout";return;}
+    if(now>=armedAt&&now-armedAt>=TRIAL_TIMEOUT_MS){
+        bootSafety(RetainedStable);
+        if(record&&record->trialPending){
+            record->error="boot_health_timeout";
+            if(record->showBootResult)publish(UI::Failed);
+        }
+        return;
+    }
     if(port.bootHealthy(port.context)) {
         if(!healthyObserved){healthySince=now;healthyObserved=true;}
         if(now>=healthySince&&now-healthySince>=HEALTH_WINDOW_MS) {
             int running=port.runningSlot(port.context);
-            safety=running>=0&&running<=1&&port.selectSlot(port.context,unsigned(running))==1?Healthy:SafetyUnknown;
-            if(safety==Healthy&&record&&record->trialPending){record->phase=Applied;record->error="";booted=true;}
+            bootSafety(running>=0&&running<=1&&port.selectSlot(port.context,unsigned(running))==1?Healthy:SafetyUnknown);
+            if(safety==SafetyUnknown&&record&&record->showBootResult)publish(UI::Unknown);
+            if(safety==Healthy&&record&&record->trialPending){
+                if(record->showBootResult){
+                    record->showBootResult=false;
+                    save(); // Keep the durable Failed/trial receipt readable by the stable ROM.
+                    publish(UI::Succeeded);
+                }
+                record->phase=Applied;record->error="";booted=true;
+            }
             return;
         }
     } else healthyObserved=false;
@@ -179,6 +226,8 @@ bool Ap01Firmware::save() {
     doc["target_build"]=record->targetBuild;doc["error"]=record->error;
     doc["operation"]=record->switching?"switch":"upload";doc["target_slot"]=record->targetSlot;
     doc["boot_trial_pending"]=record->trialPending;
+    if(record->filename.length())doc["filename"]=record->filename;
+    if(record->showBootResult)doc["show_boot_result"]=true;
     doc["rom_kind"]=record->romKind;doc["force"]=record->force;
     size_t n=measureJson(doc);if(doc.overflowed()||!n||n>1024)return false;
     std::unique_ptr<uint8_t[]> bytes(new(std::nothrow) uint8_t[n+13]);if(!bytes)return false;
@@ -219,6 +268,9 @@ bool Ap01Firmware::load() {
     if(strcmp(operation,"upload")&&strcmp(operation,"switch"))return false;
     const char *kind=doc["rom_kind"]|"third_party";
     if(!romKind(kind)||(!doc["force"].isNull()&&!doc["force"].is<bool>()))return false;
+    if(!packageName(doc["filename"]))return false;
+    record->filename=doc["filename"]|"";
+    record->showBootResult=doc["show_boot_result"]|false;
     record->romKind=kind;record->force=doc["force"]|false;
     record->switching=!strcmp(operation,"switch");record->targetSlot=doc["target_slot"]|-1;
     if(!doc["boot_trial_pending"].isNull()&&!doc["boot_trial_pending"].is<bool>())return false;
@@ -227,7 +279,10 @@ bool Ap01Firmware::load() {
     if(record->targetSlot < -1||record->targetSlot>1||(record->switching&&record->targetSlot<0))return false;
     return true;
 }
-void Ap01Firmware::failed(const char *reason) {close();record->phase=Failed;record->error=reason;save();}
+void Ap01Firmware::failed(const char *reason) {
+    close();record->phase=Failed;record->error=reason;save();
+    publish(!strcmp(reason,"cancelled")?UI::Cancelled:UI::Failed);
+}
 bool Ap01Firmware::begin(uint64_t now) {
 #if defined(__riscv)
     __attribute__((used,section(".ap01_firmware_budget")))
@@ -251,7 +306,19 @@ bool Ap01Firmware::begin(uint64_t now) {
             record->phase=Failed;record->error="booted_other_slot";save();
         } else if(record->phase==Committing) {record->phase=Unknown;record->error="commit_unknown";save();}
     }
-    armBoot(now);return true;
+    armBoot(now);
+    if(record&&record->showBootResult){
+        if(record->trialPending&&safety==Armed)publish(UI::Trial);
+        else {
+            UI outcome=UI::Unknown;
+            if(booted&&record->phase==Applied)outcome=UI::Succeeded;
+            else if(record->phase==Failed&&safety!=SafetyUnknown)
+                outcome=record->trialPending&&safety==StableRunning?UI::RolledBack:UI::Failed;
+            publish(outcome);
+            record->showBootResult=false;save();
+        }
+    }
+    return true;
 }
 Ap01HttpReply Ap01Firmware::handle(const Ap01HttpRequest &request,const char *principal,uint64_t now) {
     if(!available())return reject(501,"firmware_port_unavailable");
@@ -308,6 +375,8 @@ Ap01HttpReply Ap01Firmware::handle(const Ap01HttpRequest &request,const char *pr
         const char *kind=input["rom_kind"]|"third_party";
         if((!input["rom_kind"].isNull()&&(!input["rom_kind"].is<const char *>()||input["rom_kind"].as<JsonString>().size()!=strlen(kind)))||
            !romKind(kind)||(!input["force"].isNull()&&!input["force"].is<bool>()))return reject(400,"rom_policy_envelope");
+        if(!packageName(input["filename"]))return reject(400,"firmware_filename");
+        const char *filename=input["filename"]|"";
         bool force=input["force"]|false;
 
         if(length<MIN_ROM||length>MAX_ROM||now>UINT64_MAX-300000)return reject(413,"firmware_bounds");
@@ -326,7 +395,8 @@ Ap01HttpReply Ap01Firmware::handle(const Ap01HttpRequest &request,const char *pr
             if(stable&&target==int(stable->slot)&&!strcmp(kind,"app_platform")&&!force)
                 return reject(409,"stable_slot_app_platform_requires_force","firmware_admission");
             std::unique_ptr<Record> next(new(std::nothrow) Record);if(!next)return reject(503,"firmware_oom");
-            next->owner=principal;next->request=queryId;next->romKind=kind;next->force=force;
+            next->owner=principal;next->request=queryId;next->romKind=kind;next->force=force;next->filename=filename;
+            if(next->filename!=filename)return reject(503,"firmware_oom");
             if(next->owner!=principal||next->request!=queryId)return reject(503,"firmware_oom");
             next->revision=current+1;next->length=length;next->recoveryCrc=checksum;next->deadline=now+300000;
             next->targetSlot=target;
@@ -337,13 +407,14 @@ Ap01HttpReply Ap01Firmware::handle(const Ap01HttpRequest &request,const char *pr
             // Persist the transaction first so an unknown selection is never retried.
             if(safety==Armed||safety==RetainedStable||safety==SafetyUnknown) {
                 if(!port.selectSlot||target<0||port.selectSlot(port.context,unsigned(target)^1)!=1) {
-                    record->phase=Unknown;record->error="boot_selection_unknown";save();
+                    record->phase=Unknown;record->error="boot_selection_unknown";save();publish(UI::Unknown);
                     return reject(503,"boot_selection_unknown","slot_select",true);
                 }
             }
             safety=Unconfigured;
             opened=port.open(port.context,length);
             if(!opened){failed("flash_open");return reject(500,"flash_open","firmware_open");}
+            publish(UI::Uploading);
         }
     } else if(!status&&!switching) {
         if(!record||record->request!=queryId)return reject(404,"request_retired");
@@ -366,9 +437,11 @@ Ap01HttpReply Ap01Firmware::handle(const Ap01HttpRequest &request,const char *pr
                 failed("flash_write");return reject(500,"flash_write","firmware_write");
             }
             record->lastOffset=record->position;record->lastBytes=request.length;memcpy(record->lastDigest,digest,32);record->position+=request.length;
+            publish(UI::Uploading);
         }
     } else if(committing&&record->phase==Receiving) {
         if(!opened||record->position!=record->length)return reject(409,"incomplete");
+        publish(UI::Verifying);
         if(!ota_image_valid(&record->image)||record->image.recovery_crc!=record->recoveryCrc) {
             failed("image_integrity");return reject(400,"image_integrity","firmware_verify");
         }
@@ -387,9 +460,12 @@ Ap01HttpReply Ap01Firmware::handle(const Ap01HttpRequest &request,const char *pr
         record->phase=Committing;
         if(!save()){failed("receipt_precommit");return reject(503,"receipt_precommit","firmware_storage");}
         if(!port.verify(port.context,record->length)){failed("flash_verify");return reject(500,"flash_verify","firmware_verify");}
+        publish(UI::Installing);
         commitConfirmed=port.commit(port.context)==1;close();
         record->phase=commitConfirmed?Applied:Unknown;record->error=commitConfirmed?"":"commit_unknown";
+        record->showBootResult=commitConfirmed;
         if(!save()){record->phase=Unknown;record->error="receipt_commit";}
+        publish(record->phase==Applied?UI::Ready:UI::Unknown);
     } else if(rebooting) {
         if(record->phase!=Applied)return reject(409,"not_committed");
         if(!port.reboot)return reject(501,"reboot_unavailable");
@@ -398,7 +474,11 @@ Ap01HttpReply Ap01Firmware::handle(const Ap01HttpRequest &request,const char *pr
         if(!strcmp(request.method,"DELETE")&&record&&record->phase==Receiving)failed("cancelled");
         else return reject(405,"method");
     }
-    if(record&&record->phase==Unknown&&commitConfirmed) {record->phase=Applied;record->error="";if(!save()){record->phase=Unknown;record->error="receipt_commit";}}
+    if(record&&record->phase==Unknown&&commitConfirmed){
+        record->phase=Applied;record->error="";
+        if(save())publish(UI::Ready);
+        else {record->phase=Unknown;record->error="receipt_commit";}
+    }
     NativeJsonAllocator allocator;JsonDocument out(&allocator);out["device_mac"]=mac;out["protocol"]=1;
     out["boot_safety"]=safetyName();out["boot_health_confirmed"]=safety==Healthy||safety==StableRunning;
     out["revision"]=record?record->revision:0;out["max_chunk_bytes"]=32768;out["min_rom_bytes"]=MIN_ROM;out["max_rom_bytes"]=MAX_ROM;
@@ -415,6 +495,7 @@ Ap01HttpReply Ap01Firmware::handle(const Ap01HttpRequest &request,const char *pr
     out["target_build"]=record->targetBuild;out["boot_confirmed"]=booted;out["reboot_required"]=record->phase==Applied&&!booted;
     out["operation"]=record->switching?"switch":"upload";out["target_slot"]=record->targetSlot;
     if(!record->switching){
+        if(record->filename.length())out["filename"]=record->filename;
         out["rom_kind"]=record->romKind;out["force"]=record->force;
         if(const char *warning=romWarning(record->romKind.c_str()))out["warning"]=warning;
         if(stable&&record->targetSlot==int(stable->slot)&&record->romKind=="app_platform"&&record->force)

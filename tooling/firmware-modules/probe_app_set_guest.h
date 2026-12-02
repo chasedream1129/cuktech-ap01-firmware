@@ -261,7 +261,7 @@ extern "C" __attribute__((section(".text.guest_entry"))) int guest_entry(uint32_
         wire.httpInput=nullptr;wire.httpOutput=nullptr;return 0;
     };
     CHECK(ap01Model.mkdirCalls==0&&set->writesDrained());
-    CHECK(http(true,"HTTP/1.1 503 ","app_trial_readonly")==0);
+    CHECK(http(true,"HTTP/1.1 503 ","awaiting_write_approval")==0);
     #ifdef AP01_MODEL_BUSINESS_RESUME
     CHECK(http(false,"HTTP/1.1 200 ",modelTemplateId)==0);
     CHECK(http(false,"HTTP/1.1 200 ","\"configured\":true")==0);
@@ -278,8 +278,8 @@ extern "C" __attribute__((section(".text.guest_entry"))) int guest_entry(uint32_
     constexpr auto failedPhase=Ap01SetPhase::RecoveryRequired;
     constexpr unsigned rollbackStarts=1;
 #else
-    constexpr auto failedDecision=Ap01SetHealthDecision::Reboot;
-    constexpr auto failedPhase=Ap01SetPhase::RollbackPending;
+    constexpr auto failedDecision=Ap01SetHealthDecision::Maintenance;
+    constexpr auto failedPhase=Ap01SetPhase::RecoveryRequired;
     constexpr unsigned rollbackStarts=0;
 #endif
     CHECK(boot->healthSelected(selector,uint32_t(ap01Model.now))==failedDecision);

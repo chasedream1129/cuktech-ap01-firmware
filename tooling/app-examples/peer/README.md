@@ -1,14 +1,14 @@
-# ABI 3 独立第二 App
+# z_probe · Orbit Watch
 
-`z_probe` 是多 App 集成验证用的独立可执行包：一个 `peer` 页面、一条后台任务，全部调用通过平台 C 表，无原厂地址依赖。health 在页面已附着、UI tick 与后台任务都运行后返回 OK；窗口删除后 Pending，event 3 重建页面。不是新业务功能，也不声明硬件容量。
+`z_probe` 是多 App 集成验证用的独立可执行包：一个 `peer` 页面、一条后台任务，全部调用通过平台 C 表，无原厂地址依赖。health 在页面已附着、UI tick 与后台任务都运行后返回 OK；窗口删除后 Pending，event 3 重建页面。旋转设备旋钮切到示例页，可看到深蓝色星空中的金色环形行星。示例在编译时生成 320 × 240 的索引色像素图，进入页面时通过 `i4_present` 显示，离开时释放显示缓冲。后台任务只维护心跳。
 
 复用正式打包器；输出目录须预建且为空：
 
 ```sh
 build/s1/python/bin/python -B tooling/scripts/build-app.py \
-  --out build/app-install/d2-peer-02 \
+  --out build/orbit-watch \
   --app-config tooling/app-examples/peer/build.json \
-  --app-id z_probe --version d2.0 --heap-bytes 4096 --stack-bytes 2048 --capabilities 57 \
+  --app-id z_probe --version 0.1.5 --heap-bytes 4096 --stack-bytes 2048 --capabilities 57 \
   --tool-prefix build/s1/toolchains/xpack-riscv-none-elf-gcc-12.5.0-1/bin/riscv-none-elf-
 ```
 

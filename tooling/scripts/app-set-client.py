@@ -125,7 +125,7 @@ class Installer(common.Installer):
                 if not retryable(status,value):break
                 self.pause()
             if status!=200:raise rejection(status,value)
-            if (value.get('phase') not in {'idle','succeeded','failed_rolled_back','cancelled'}
+            if (value.get('phase') not in {'idle','succeeded','failed_rolled_back','cancelled','recovery_required'}
                     or value.get('cleanup_pending') or value.get('runtime_reporting') is not True):
                 raise ValueError('device is not ready for a collection transaction')
             old=value.get('candidate_manifest') if value['phase']=='succeeded' else value.get('old_manifest','0'*64)

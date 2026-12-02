@@ -11,7 +11,8 @@ binary=a.out.resolve()/'test-screen-binding';report_path=a.out/'screen-binding-r
 subprocess.run(['clang++','-std=c++17','-Wall','-Wextra','-Werror','-pthread','-fsanitize=address,undefined',*map(str,sources),'-o',str(binary)],check=True)
 result=subprocess.check_output([str(binary)],text=True,timeout=30)
 report={'passed':True,'checks':result.strip(),'device_accessed':False,
-        'sources':{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in sources+[m/'screen_port.h',m/'screen_port.cpp']}}
+        'sources':{f.name:hashlib.sha256(f.read_bytes()).hexdigest()
+                   for f in sources+[m/'screen_port.h',m/'screen_port.cpp',m/'update_progress.h',m/'native_update_font.inc']}}
 if a.tool_prefix:
     import native_build as native
     obj=a.out.resolve()/'screen-port.rv32.o'
