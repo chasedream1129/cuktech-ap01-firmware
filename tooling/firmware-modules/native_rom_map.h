@@ -138,3 +138,14 @@
 #define AP01_ROM_ADDRESS_0xa0263ef4 0xa027c3f8
 #define AP01_ROM_ADDRESS_0xa037bfec 0xa03c083c
 #define AP01_ROM_ADDRESS_0xa055fb7c 0xa04ef2cc
+/* 0055 PogoPinMng / UsbIfaceMng / MiIotMng read-only telemetry RAM globals. */
+#define AP01_ROM_ADDRESS_0x62fca860 0x62fca860
+#define AP01_ROM_ADDRESS_0x62fcae3e 0x62fcae3e
+#define AP01_ROM_ADDRESS_0x62fcae94 0x62fcae94
+#define AP01_ROM_ADDRESS_0x62fcae98 0x62fcae98
+#define AP01_ROM_ADDRESS_0x62fcaea0 0x62fcaea0
+#define AP01_ROM_ADDRESS_0x62fcb892 0x62fcb892
+#define AP01_ROM_ADDRESS_0x62fcb930 0x62fcb930
+#define AP01_ROM_ADDRESS_0x62fcba5d 0x62fcba5d
+#define AP01_ROM_ADDRESS_0x62fcba60 0x62fcba60
+#define AP01_ROM_ADDRESS_0x62fcba61 0x62fcba61

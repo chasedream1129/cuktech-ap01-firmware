@@ -44,6 +44,12 @@ subprocess.run(['clang++','-std=c++17','-g','-Wall','-Wextra','-Werror','-fsanit
                str(native.MODULES/'test_native_json_reply.cpp'),'-o',str(json_test)],check=True)
 result+=subprocess.check_output([str(json_test)],text=True,timeout=30)
 sources.extend(native.MODULES/n for n in ('test_native_json_reply.cpp','native_json.h','native_string.h'))
+power_test=a.out.resolve()/'test-native-power'
+subprocess.run(['clang++','-std=c++17','-g','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',
+               str(native.MODULES/'native_power.cpp'),str(native.MODULES/'test_native_power.cpp'),
+               '-o',str(power_test)],check=True)
+result+=subprocess.check_output([str(power_test)],text=True,timeout=30)
+sources.extend(native.MODULES/n for n in ('app_power_api.h','native_power.h','native_power.cpp','test_native_power.cpp'))
 native.write_json(report,{'passed':True,'checks':result.strip(),'package_sha256':native.sha(a.package),
                           'app_instructions_executed':False,'device_accessed':False,
                           'sources':{s.name:native.sha(s) for s in sources},

@@ -1,5 +1,6 @@
 #include "native_app_platform.h"
 #include "boot_trace.h"
+#include "native_power.h"
 #include "native_vfs.h"
 #include "native_io.h"
 #include <stdlib.h>
@@ -44,7 +45,7 @@ Ap01NativeAppPlatform::Ap01NativeAppPlatform(uint64_t boot,const Ap01BootPort &b
      }:nullptr),
      loader({this,maintenanceReady,reserve,publish}){
     validGrant=validId(grant.id)&&grant.tasks<=4&&grant.pages<=AP01_SCREEN_SET_LIMIT&&
-        !(grant.capabilities&~AP01_CODEX_CAPS)&&grant.tcp!=18080&&grant.udp!=18080;
+        !(grant.capabilities&~AP01_ALL_CAPS)&&grant.tcp!=18080&&grant.udp!=18080;
     if(validGrant){
         // Preserve existing business data. Other IDs cannot claim this root.
         if(!strcmp(grant.id,"codex_status"))strcpy(privateRoot,"/resource/codex-status");
@@ -86,6 +87,20 @@ Ap01NativeAppPlatform::Ap01NativeAppPlatform(uint64_t boot,const Ap01BootPort &b
         if(!(s.grant.capabilities&AP01_CAP_FILES))return AP01_APP_UNSUPPORTED;
         return s.files.writeScope(callback,argument,*result)?AP01_APP_OK:AP01_APP_PENDING;
     };
+    api.power={this,
+        [](void *p,Ap01PowerSnapshot *out)->int32_t {
+            auto &s=*(Ap01NativeAppPlatform *)p;
+            if(!out||out->struct_bytes!=sizeof(*out))return AP01_APP_INVALID;
+            if(!(s.grant.capabilities&AP01_CAP_POWER))return AP01_APP_UNSUPPORTED;
+            return ap01NativePowerSnapshot(out);
+        },
+        [](void *p,Ap01DeviceSettings *out)->int32_t {
+            auto &s=*(Ap01NativeAppPlatform *)p;
+            if(!out||out->struct_bytes!=sizeof(*out))return AP01_APP_INVALID;
+            if(!(s.grant.capabilities&AP01_CAP_POWER))return AP01_APP_UNSUPPORTED;
+            return ap01NativeDeviceSettings(out);
+        },
+        0};
     api.ui={&shared->host,&shared->apps[registryIndex],&appWindow,&ap01_lvgl,&ap01_screens,attach,
         ap01_host_current,ap01_host_retire,ap01_host_poll,ap01_host_set_blocked,ap01_host_cancel,
         ap01_host_button,ap01_host_rotate,ap01_host_short,ap01_window_active,ap01_window_visible,

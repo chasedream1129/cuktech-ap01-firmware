@@ -1,5 +1,6 @@
 #pragma once
 #include "native_app_port.h"
+#include "app_power_api.h"
 #include "screen_port.h"
 #include <memory>
 // Explicit lowest-platform substitutes for host/RV32 model checks. Never linked
@@ -27,6 +28,9 @@ struct Ap01ModelPlatform {
     const uint8_t *httpInput=nullptr;uint32_t httpLength=0,httpRead=0;
     uint8_t *httpOutput=nullptr;uint32_t httpCapacity=0,httpWritten=0,httpCloses=0;
     bool httpQueued=false,httpActive=false;
+    Ap01PowerSnapshot powerSnapshot{};
+    Ap01DeviceSettings deviceSettings{};
+    unsigned powerCalls=0,settingsCalls=0;
     void (*pause)(uint32_t)=nullptr;
 };
 extern Ap01ModelPlatform ap01Model;

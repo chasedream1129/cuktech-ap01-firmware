@@ -1,6 +1,7 @@
 #ifndef AP01_APP_PLATFORM_API_H
 #define AP01_APP_PLATFORM_API_H
 #include "app_abi.h"
+#include "app_power_api.h"
 #include "native_vfs_api.h"
 #include "app_network_api.h"
 #include "screen_port.h"
@@ -59,7 +60,9 @@ typedef struct Ap01Ui {
 #define AP01_CAP_UI UINT64_C(16)
 #define AP01_CAP_TASKS UINT64_C(32)
 #define AP01_CAP_BINDING UINT64_C(64)
+#define AP01_CAP_POWER UINT64_C(128)
 #define AP01_CODEX_CAPS UINT64_C(127)
+#define AP01_ALL_CAPS UINT64_C(255)
 
 /* The platform reserves budgets before publishing this table.
  * One immutable table/context per loaded image, lifetime until reboot.
@@ -96,6 +99,8 @@ struct Ap01PlatformApi {
      * it ran; *result is its return value, not necessarily business success.
      * No exceptions, asynchronous work, or waiting for another writer inside. */
     int32_t (*write_scope)(void *,int32_t (*callback)(void *),void *,int32_t *result);
+    /* Read-only charging telemetry and display settings snapshots (UI executor). */
+    Ap01PowerOps power;
 };
 
 
@@ -108,7 +113,8 @@ struct Ap01PlatformApi {
 #else
 #define AP01_ABI_ASSERT _Static_assert
 #endif
-AP01_ABI_ASSERT(sizeof(Ap01PlatformApi)==288,"platform layout");
+AP01_ABI_ASSERT(sizeof(Ap01PlatformApi)==304,"platform layout");
+AP01_ABI_ASSERT(sizeof(Ap01PowerOps)==16,"ABI 3 power layout");
 AP01_ABI_ASSERT(sizeof(Ap01Ui)==100,"ABI 3 UI layout");
 AP01_ABI_ASSERT(sizeof(Ap01AppBinding)==16,"ABI 3 binding layout");
 AP01_ABI_ASSERT(sizeof(Ap01AppHttpRequest)==48,"ABI 3 HTTP layout");

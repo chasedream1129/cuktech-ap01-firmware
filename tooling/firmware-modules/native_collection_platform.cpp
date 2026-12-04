@@ -86,7 +86,7 @@ void ap01Register(void *root,void (*callback)(void *),unsigned filter,void *user
     if(!randomBytes(nullptr,(uint8_t *)&boot,sizeof(boot))||!boot){registerStock(root,callback,filter,user);return;}
     // Provisional model budgets, not a hardware capacity assertion. The staging
     // allocation is additionally charged against RAM by the file composition.
-    Ap01ManifestLimits limits{8,1u<<22,1u<<23,1u<<23,1u<<20,4,32,127,1u<<24,1u<<20};
+    Ap01ManifestLimits limits{8,1u<<22,1u<<23,1u<<23,1u<<20,4,32,AP01_ALL_CAPS,1u<<24,1u<<20};
     auto *owner=new(std::nothrow) Platform(boot,limits);
     if(!owner){registerStock(root,callback,filter,user);return;}
     auto *platform=&owner->boot;

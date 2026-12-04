@@ -218,6 +218,39 @@ int main(int argc,char **argv){
         assert(ap01Model.activeChild==AP01_STOCK_SCREEN_COUNT+1&&ap01Model.stockEvents==0);
         ap01Model.eventKey=99;ap01Model.window->event(ap01Model.window->context,(void *)1);
         assert(ap01Model.stockEvents==1);
+        // Verify AP01_CAP_POWER gating: ungranted app (127) gets UNSUPPORTED; bad size gets INVALID.
+        Ap01PowerSnapshot ps{};
+        assert(sharedApi[0]->power.snapshot(sharedApi[0]->power.context,&ps)==AP01_APP_INVALID);
+        ps.struct_bytes=sizeof(ps);
+        assert(sharedApi[0]->power.snapshot(sharedApi[0]->power.context,&ps)==AP01_APP_UNSUPPORTED);
+        Ap01DeviceSettings ds{};ds.struct_bytes=sizeof(ds);
+        assert(sharedApi[0]->power.settings(sharedApi[0]->power.context,&ds)==AP01_APP_UNSUPPORTED);
     }
-    puts("native ABI 3 platform: shared two-App service/registry, single input/poll dispatch; real package/loader/provider/host; 16 boot, maintenance-first, per-App grants, quota, immutable C binding and failure-retention scenarios passed (host App entry substitutes)");
+    {
+        // Verify granted AP01_CAP_POWER app reads power snapshot and device settings cleanly.
+        ap01Model={};ap01Model.powerSnapshot.port_count=4;ap01Model.powerSnapshot.total_power_dw=650;
+        ap01Model.powerSnapshot.ports[0].voltage_mv=20010;ap01Model.powerSnapshot.ports[0].current_ma=3250;
+        ap01Model.deviceSettings.backlight=75;ap01Model.deviceSettings.buzzer_enabled=1;
+        auto bytes=original;
+        uint64_t caps=AP01_ALL_CAPS;
+        memcpy(bytes.data()+32,&caps,sizeof(caps));
+        memset(bytes.data()+192,0,32);uint8_t hash[32];syncSha256(bytes.data(),bytes.size(),hash);
+        memcpy(bytes.data()+192,hash,32);
+        AppPackageReader reader{&bytes,uint32_t(bytes.size()),read};
+        AppPackageLimits limits{1u<<22,1u<<23,1u<<21,40960,AP01_ALL_CAPS,nullptr,3};AppPackageView view{};
+        assert(appPackageValidate(reader,limits,view)==AppPackageError::Ok);
+        Ap01ManifestEntry grant{};memcpy(grant.id,view.app_id,32);memcpy(grant.digest,view.digest,32);
+        grant.image_bytes=view.image_bytes+view.bss_bytes;grant.heap_bytes=view.heap_bytes;grant.stack_bytes=view.stack_bytes;
+        grant.capabilities=AP01_ALL_CAPS;grant.pages=1;grant.tasks=1;
+        Backend backend;Ap01NativeAppPlatform platform(21,backend.port(),grant);
+        assert(platform.bindWindow(&platform,ap01ModelStock)&&platform.startMaintenance());
+        const auto &tbl=platform.table();
+        Ap01PowerSnapshot ps{};ps.struct_bytes=sizeof(ps);
+        assert(tbl.power.snapshot(tbl.power.context,&ps)==AP01_APP_OK);
+        assert(ps.port_count==4&&ps.total_power_dw==650&&ps.ports[0].voltage_mv==20010&&ps.ports[0].current_ma==3250);
+        Ap01DeviceSettings ds{};ds.struct_bytes=sizeof(ds);
+        assert(tbl.power.settings(tbl.power.context,&ds)==AP01_APP_OK);
+        assert(ds.backlight==75&&ds.buzzer_enabled==1&&ap01Model.powerCalls==1&&ap01Model.settingsCalls==1);
+    }
+    puts("native ABI 3 platform: shared two-App service/registry, single input/poll dispatch; real package/loader/provider/host; 16 boot, maintenance-first, per-App grants, quota, immutable C binding, power capability gating and failure-retention scenarios passed (host App entry substitutes)");
 }

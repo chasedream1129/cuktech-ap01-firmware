@@ -2,11 +2,11 @@
 
 本文描述当前源码的 App 平台表。使用同一套 SDK 构建 0055 平台和独立 App，构建入口见 [README](../README.md)。
 
-权威声明为 `tooling/firmware-modules/app_abi.h`、`app_platform_api.h` 及其引用的公开 C 结构。目标 RV32IMAFC、little-endian、ILP32F；指针/int/size_t 为 32 位，变参遵循同一 ABI。不传 C++ 私有对象、String、异常、STL 或 TLS。
+权威声明为 `tooling/firmware-modules/app_abi.h`、`app_platform_api.h`、`app_power_api.h` 及其引用的公开 C 结构。目标 RV32IMAFC、little-endian、ILP32F；指针/int/size_t 为 32 位，变参遵循同一 ABI。不传 C++ 私有对象、String、异常、STL 或 TLS。
 
 ## 版本与生命周期
 
-RV32 平台表头为 `abi_version=3, struct_bytes=288`。能力位 core/files/network/memory/UI/tasks/binding 分别为 1/2/4/8/16/32/64；App 所需能力由包和清单声明，`codex_status` 需要全部 127。必需函数或嵌套表缺失则启动拒绝。RV32 编译断言：UI 100 B、binding 16 B、HTTP 请求 48 B、文件表 52 B、网络表 36 B。
+RV32 平台表头为 `abi_version=3, struct_bytes=304`。能力位 core/files/network/memory/UI/tasks/binding/power 分别为 1/2/4/8/16/32/64/128；App 所需能力由包和清单声明，`codex_status` 需要 127（不含 power）。必需函数或嵌套表缺失则启动拒绝。RV32 编译断言：UI 100 B、binding 16 B、HTTP 请求 48 B、文件表 52 B、网络表 36 B、电源表 16 B（`Ap01PowerPort` 20 B、`Ap01PowerSnapshot` 100 B、`Ap01DeviceSettings` 16 B）。
 
 `write_scope(context, callback, argument, result)` 为 worker 上的同步写操作准入。INVALID 表示缺失 callback/result，UNSUPPORTED 表示无文件能力，PENDING 表示没有执行回调且 result 不变；OK 只表示执行完成，业务成败取决于 result 中的回调返回值。回调不得抛异常、异步继续、嵌套 scope 或等待另一个写者。同线程 VFS 调用借用整段租约，其他线程不能借用；撤权等待已准入操作完成。运行时绑定完整平台表后，调用方直接通过 `api->write_scope` 执行回调。
 
@@ -24,6 +24,7 @@ RV32 平台表头为 `abi_version=3, struct_bytes=288`。能力位 core/files/ne
 - 文件操作只在工作线程进行，缓冲区在调用期间借用；平台锁、路径/句柄检查与写许可继续有效。write/rename 语义见 `native_vfs_api.h`。App 私有根由 `api.private_root` 提供：`codex_status` 使用 `/resource/codex-status`，其他 App 使用 `/resource/apps/<app_id>`。写入由共享事务门控制；健康批准并满足事务条件后开放，撤权时等待已准入写入排空。
 - 网络工作线程使用直接表；TCP 接收/发送等待绝对单调期限，UDP 非阻塞。listen/accept 返回正句柄；close 成功 0，其余字节数/事件位见头文件。监听端口由清单授权，不能占用维护端口 18080，同一集合的 App 不能声明重复的 TCP 或 UDP 端口。`codex_status` 默认使用 TCP 18081／UDP 8767。共享 listener 使用非阻塞 socket，空队列返回 EAGAIN；实际调度时延仍需实机验证；单地址空间也不提供沙箱。
 - format 是平台 snprintf，固定 RV32 变参/标准返回值；App 不链接私有 formatter。errno_slot 是平台当前调用线程的 errno。format 不拥有传入缓冲区。
+- `power.snapshot` 与 `power.settings` 为只读快照接口，须在平台 UI 执行器调用（与原厂 `PogoPinMng/UartComm` 共用同一 libuv 单线程事件循环，无数据竞争），调用前需写入 `out->struct_bytes = sizeof(*out)`。未声明 `AP01_CAP_POWER (128)` 时返回 `AP01_APP_UNSUPPORTED`，空指针或长度不符返回 `AP01_APP_INVALID`。`ports[0..3]` 分别对应 C1/C2/C3/USB-A，提供 1 mV 电压、1 mA 电流、0.01 W 未截断协商档位与原厂完整协议码（`0..12`）。
 - busy/writes_allowed 只读；App 不能自行开放写门。busy 包括维护未监听、原厂 OTA、平台维护 OTA 和 Wi-Fi 切网状态；它是观察值，不是跨检查/写入的锁，不能替代集合写门或平台操作锁。bind 只成功一次，复制 C 回调表，release/acquire 发布。维护请求字符串和 body 仅调用期间有效；pairing 必须且只能 emit 一次，status 100–599、body 不超过 4096 B；平台复制后 emit 才返回。回调在维护工作线程执行，应有界，不访问 UI。绑定前维护仍工作，业务身份/配对返回未就绪。
 
 ## UI 与当前范围

@@ -101,7 +101,7 @@ def audit(out, prefix, json_header=None, boot_app=False, rom_target='0055'):
     sources += [MODULES / ('native_collection_platform.cpp' if boot_app else 'native_platform.cpp')]
     if boot_app:
         sources += [MODULES/name for name in ('native_exec_memory.cpp','app_boot.cpp','app_binding.cpp','app_files.cpp',
-                                             'app_network.cpp','native_app_platform.cpp',
+                                             'app_network.cpp','native_power.cpp','native_app_platform.cpp',
                                              'app_manifest.cpp','app_set_boot.cpp','native_app_set.cpp',
                                              'app_set_files.cpp','native_app_file_boot.cpp','app_supervision.cpp','app_set_journal.cpp','app_set_selection.cpp',
                                              'app_set_begin.cpp','app_set_download.cpp','app_set_commit.cpp',

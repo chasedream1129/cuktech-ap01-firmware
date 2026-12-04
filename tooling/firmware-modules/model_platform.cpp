@@ -2,6 +2,7 @@
 #include "native_rom_addresses.h"
 #include "native_services.h"
 #include "native_io.h"
+#include "native_power.h"
 #include "native_vfs.h"
 #include "native_network_port.h"
 #include <string.h>
@@ -143,6 +144,16 @@ void color(void *,uint32_t){}
 void font(void *,const void *){}
 }
 Ap01VfsOps ap01RomVfs(){return {&ap01Model,prepare,open,close,read,write,seek,size,exists,makeDirectory,pathWrite,rename,capacity};}
+#if !defined(__riscv)
+int32_t ap01NativePowerSnapshot(Ap01PowerSnapshot *out){
+    if(!out||out->struct_bytes!=sizeof(*out))return AP01_APP_INVALID;
+    ++ap01Model.powerCalls;*out=ap01Model.powerSnapshot;out->struct_bytes=sizeof(*out);return AP01_APP_OK;
+}
+int32_t ap01NativeDeviceSettings(Ap01DeviceSettings *out){
+    if(!out||out->struct_bytes!=sizeof(*out))return AP01_APP_INVALID;
+    ++ap01Model.settingsCalls;*out=ap01Model.deviceSettings;out->struct_bytes=sizeof(*out);return AP01_APP_OK;
+}
+#endif
 void Ap01NativeServices::bootEvent(Ap01BootEvent,int32_t){}
 bool Ap01NativeServices::startBootDiagnostics(uint64_t){return false;}
 #if defined(__riscv)

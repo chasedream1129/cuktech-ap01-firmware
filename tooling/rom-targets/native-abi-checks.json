@@ -265,6 +265,168 @@
       "old": "0xa0091a6a",
       "new": "0xa00847a2",
       "instruction_hex": "0547e399e7e4"
+    },
+    {
+      "contract": "Power0055: gPortRuntimePtr load at 0x62fcae98",
+      "old": "0xa00b2b44",
+      "new": "0xa00b2b44",
+      "instruction_hex": "b7b7fc6283ad87e9"
+    },
+    {
+      "contract": "Power0055: gPortCount load at 0x62fcba5d",
+      "old": "0xa00b2b50",
+      "new": "0xa00b2b50",
+      "instruction_hex": "b7c7fc6203c7d7a5"
+    },
+    {
+      "contract": "Power0055: PortRuntimeEntry stride 8 (slli <<3)",
+      "old": "0xa00b2b60",
+      "new": "0xa00b2b60",
+      "instruction_hex": "93173d00"
+    },
+    {
+      "contract": "Power0055: PortRuntimeEntry voltage_mv offset 0",
+      "old": "0xa00ae846",
+      "new": "0xa00ae846",
+      "instruction_hex": "03d70500"
+    },
+    {
+      "contract": "Power0055: PortRuntimeEntry current_ma offset 2",
+      "old": "0xa00ae866",
+      "new": "0xa00ae866",
+      "instruction_hex": "03d72500"
+    },
+    {
+      "contract": "Power0055: PortRuntimeEntry status_flags offset 4",
+      "old": "0xa00b2b9c",
+      "new": "0xa00b2b9c",
+      "instruction_hex": "83da4a00"
+    },
+    {
+      "contract": "Power0055: PortRuntimeEntry runtime_proto offset 7",
+      "old": "0xa00b2b98",
+      "new": "0xa00b2b98",
+      "instruction_hex": "83c77a00"
+    },
+    {
+      "contract": "Power0055: gPortCapPtr load at 0x62fcaea0",
+      "old": "0xa00b2d7c",
+      "new": "0xa00b2d7c",
+      "instruction_hex": "37b7fc62032707ea"
+    },
+    {
+      "contract": "Power0055: PortCapEntry protocol offset 0",
+      "old": "0xa00b5d5a",
+      "new": "0xa00b5d5a",
+      "instruction_hex": "83470900"
+    },
+    {
+      "contract": "Power0055: PortCapEntry protocol_sub offset 1",
+      "old": "0xa00b5d76",
+      "new": "0xa00b5d76",
+      "instruction_hex": "83471900"
+    },
+    {
+      "contract": "Power0055: PortCapEntry negotiated_cw offset 2",
+      "old": "0xa00b2db4",
+      "new": "0xa00b2db4",
+      "instruction_hex": "03572700"
+    },
+    {
+      "contract": "Power0055: gIfaceShowHdr load at 0x62fcae94",
+      "old": "0xa00b004e",
+      "new": "0xa00b004e",
+      "instruction_hex": "b7b7fc6283a747e9"
+    },
+    {
+      "contract": "Power0055: IfaceShowHdr count offset 6 & stride 424",
+      "old": "0xa00b0058",
+      "new": "0xa00b0058",
+      "instruction_hex": "03c76700637be5009c431307801a"
+    },
+    {
+      "contract": "Power0055: IfaceShowHdr total_power_dw offset 4",
+      "old": "0xa00b536c",
+      "new": "0xa00b536c",
+      "instruction_hex": "83574700"
+    },
+    {
+      "contract": "Power0055: IfaceShowItem power_dw offset 8",
+      "old": "0xa00ae89e",
+      "new": "0xa00ae89e",
+      "instruction_hex": "2394e700"
+    },
+    {
+      "contract": "Power0055: IfaceShowItem port_switch offset 10",
+      "old": "0xa00b5a06",
+      "new": "0xa00b5a06",
+      "instruction_hex": "0357ad00"
+    },
+    {
+      "contract": "Power0055: IfaceShowItem anxin_mode offset 12",
+      "old": "0xa00b5966",
+      "new": "0xa00b5966",
+      "instruction_hex": "0348cd00"
+    },
+    {
+      "contract": "Power0055: IfaceShowItem connected offset 13",
+      "old": "0xa00b59be",
+      "new": "0xa00b59be",
+      "instruction_hex": "8346dd00"
+    },
+    {
+      "contract": "Power0055: gTotalAvgPower load at 0x62fca860",
+      "old": "0xa00b4598",
+      "new": "0xa00b4598",
+      "instruction_hex": "b7b7fc6283dc0786"
+    },
+    {
+      "contract": "Power0055: gPowerMode load at 0x62fcba60",
+      "old": "0xa00b2a3e",
+      "new": "0xa00b2a3e",
+      "instruction_hex": "b7c7fc6283c407a6"
+    },
+    {
+      "contract": "Power0055: gChargerModel load at 0x62fcb892",
+      "old": "0xa00b2a46",
+      "new": "0xa00b2a46",
+      "instruction_hex": "b7c7fc6203ca2789"
+    },
+    {
+      "contract": "Power0055: gChargerPid load at 0x62fcae3e",
+      "old": "0xa00b29a2",
+      "new": "0xa00b29a2",
+      "instruction_hex": "b7b7fc6283d7e7e3"
+    },
+    {
+      "contract": "Power0055: gPortTempAdc store at 0x62fcba61",
+      "old": "0xa00af6d8",
+      "new": "0xa00af6d8",
+      "instruction_hex": "b7c7fc62a380a7a6"
+    },
+    {
+      "contract": "Power0055: gMiIotSpecProp base at 0x62fcb930",
+      "old": "0xa00b1946",
+      "new": "0xa00b1946",
+      "instruction_hex": "b7c4fc6293840493"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp backlight offset 200",
+      "old": "0xa00b194e",
+      "new": "0xa00b194e",
+      "instruction_hex": "83c7840c"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp buzzer_enabled offset 207",
+      "old": "0xa00b3f92",
+      "new": "0xa00b3f92",
+      "instruction_hex": "03c6f40c"
+    },
+    {
+      "contract": "Power0055: MiIotSpecProp screen_power_mode offset 205",
+      "old": "0xa00b3fce",
+      "new": "0xa00b3fce",
+      "instruction_hex": "03c6d40c"
     }
   ]
 }
